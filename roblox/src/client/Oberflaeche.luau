@@ -195,7 +195,7 @@ local HILFE = {
 	{ "Umfallen", "R, B oder der Knopf. Einfach so, weil es lustig ist." },
 	{ "Fahrzeuge", "Den Roller hast du schon. Ruf ihn über das Fahrzeug-Menü. Mehr gibt es im Autohaus." },
 	{ "Häuser", "Vier Häuser stehen zum Verkauf. Sie bringen jede Minute Miete und werden dein Startpunkt." },
-	{ "Karte", "Unten links siehst du deine Umgebung. Mit M oder dem Karten-Knopf öffnest du die ganze Stadt. Gelb blinkt dein Job-Ziel, grün sind Mitspieler." },
+	{ "Karte", "Unten links siehst du deine Umgebung. M öffnet die ganze Stadt: Mausrad zoomt, Ziehen verschiebt. Gelb ist dein Job-Ziel, grün sind Mitspieler." },
 	{ "Goldene Enten", "15 Stück sind versteckt. Wer alle findet, bekommt einen dicken Bonus." },
 }
 

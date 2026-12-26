@@ -22,7 +22,7 @@ Spielstände werden erst im veröffentlichten Spiel gespeichert. Zum Testen in S
 | Reden, kaufen, einsteigen | E | X | Knopf antippen |
 | Aussteigen | Leertaste | A | Springen |
 
-Fahrzeuge, Kleidung, Zuhause und Hilfe liegen auf den Tasten 1 bis 4. **M** öffnet die große Karte, die kleine ist unten links. Alle Tasten stehen im Spiel unten in einer Leiste und lassen sich auch anklicken.
+Fahrzeuge, Kleidung, Zuhause und Hilfe liegen auf den Tasten 1 bis 4. **M** öffnet die große Karte (Mausrad zoomt, Ziehen verschiebt, auf dem Handy mit den Fingern), die kleine ist unten links. Alle Tasten stehen im Spiel unten in einer Leiste und lassen sich auch anklicken.
 
 ## Was es gibt
 

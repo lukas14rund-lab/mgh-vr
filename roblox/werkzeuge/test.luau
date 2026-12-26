@@ -47,7 +47,7 @@ local function ereignis(klasse, name)
 end
 -- Eingebaute Felder lassen sich in Lune nicht ersetzen. Sie heißen im Test deshalb T_Name,
 -- und der Lader schreibt die Zugriffe im geprüften Code entsprechend um.
-local ERSETZT = { "SeatPart", "Sit", "FloorMaterial", "Occupant", "ThrottleFloat", "SteerFloat", "Transform", "AssemblyLinearVelocity", "AssemblyAngularVelocity", "AbsoluteSize" }
+local ERSETZT = { "SeatPart", "Sit", "FloorMaterial", "Occupant", "ThrottleFloat", "SteerFloat", "Transform", "AssemblyLinearVelocity", "AssemblyAngularVelocity", "AbsoluteSize", "AbsolutePosition" }
 local function feld(klasse, name, standard)
 	roblox.implementProperty(klasse, if table.find(ERSETZT, name) then "T_" .. name else name, function(i)
 		local _, f = eins(i)
@@ -66,6 +66,8 @@ ereignis("Humanoid", "StateChanged")
 ereignis("BindableEvent", "Event")
 ereignis("RemoteEvent", "OnServerEvent")
 ereignis("RemoteEvent", "OnClientEvent")
+feld("Frame", "AbsolutePosition", roblox.Vector2.new(100, 50))
+ereignis("Frame", "InputBegan")
 ereignis("GuiButton", "Activated")
 ereignis("TextButton", "Activated")
 roblox.implementMethod("BindableEvent", "Fire", function(i, ...) sig(i, "Event"):Fire(...) end)
@@ -173,8 +175,8 @@ local dienste: any = {
 		GetAsync = function(_, k) return gespeichert[k] end,
 		SetAsync = function(_, k, w) gespeichert[k] = w end,
 	} end },
-	UserInputService = { TouchEnabled = process.args[1] == "handy", KeyboardEnabled = process.args[1] ~= "handy", InputBegan = signal(), LastInputTypeChanged = signal() },
-	ContextActionService = { BindAction = function(_, name, fn) tasten[name] = fn end },
+	UserInputService = { TouchEnabled = process.args[1] == "handy", KeyboardEnabled = process.args[1] ~= "handy", InputBegan = signal(), LastInputTypeChanged = signal(), InputChanged = signal(), InputEnded = signal() },
+	ContextActionService = { BindAction = function(_, name, fn) tasten[name] = fn end, BindActionAtPriority = function(_, name, fn) tasten[name] = fn end, UnbindAction = function(_, name) tasten[name] = nil end },
 	TweenService = { Create = function() return { Play = function() end, Completed = signal() } end },
 }
 local spiel = { BindToClose = function() end, GetService = function(_, n) return dienste[n] or place:GetService(n) end }
@@ -317,7 +319,39 @@ local mx, my = klein.Flaeche.Position.X.Offset, klein.Flaeche.Position.Y.Offset
 local kante, halb = klein.Flaeche.Size.X.Offset, klein.Size.X.Offset / 2
 pruefe("Kleine Karte folgt der Figur", math.abs(mx + 0.75 * kante - halb) < 1 and math.abs(my + 0.25 * kante - halb) < 1, mx)
 pruefe("Pfeil auf der großen Karte", math.abs(gross.Flaeche.Zeichen.Ich.Position.X.Scale - 0.75) < 0.01)
+local flaeche, rahmen = gross.Flaeche, gross.Size.X.Offset
+local E = roblox.Enum.UserInputType
+-- "CFrame", weil der Lader .Position umschreibt; Bildschirmpunkt relativ zur Rahmenecke (100, 50)
+local function eingabe(art, x, y, rad) return { UserInputType = art, CFrame = { Position = V.new(100 + x, 50 + y, rad or 0) } } end
+local function stelle(x) return (x - flaeche.Position.X.Offset) / flaeche.Size.X.Offset end
+local vorZoom = stelle(80)
+tasten.KartenZoom("KartenZoom", nil, eingabe(E.MouseWheel, 80, 60, 1))
+tasten.KartenZoom("KartenZoom", nil, eingabe(E.MouseWheel, 80, 60, 1))
+pruefe("Mausrad zoomt heran", math.abs(flaeche.Size.X.Offset / rahmen - 1.5625) < 0.02, flaeche.Size.X.Offset)
+pruefe("Punkt unter der Maus bleibt stehen", math.abs(stelle(80) - vorZoom) < 0.01, stelle(80))
+local vorX = flaeche.Position.X.Offset
+local maus = eingabe(E.MouseButton1, 150, 100)
+sig(gross, "InputBegan"):Fire(maus)
+dienste.UserInputService.InputChanged:Fire(eingabe(E.MouseMovement, 130, 100))
+pruefe("Ziehen verschiebt", math.abs(flaeche.Position.X.Offset - (vorX - 20)) <= 1, flaeche.Position.X.Offset)
+dienste.UserInputService.InputEnded:Fire(maus)
+dienste.UserInputService.InputChanged:Fire(eingabe(E.MouseMovement, 60, 100))
+pruefe("Loslassen beendet das Ziehen", math.abs(flaeche.Position.X.Offset - (vorX - 20)) <= 1)
+local f1, f2 = eingabe(E.Touch, 100, 100), eingabe(E.Touch, 120, 100)
+sig(gross, "InputBegan"):Fire(f1)
+sig(gross, "InputBegan"):Fire(f2)
+local vorGroesse = flaeche.Size.X.Offset
+f2.CFrame.Position = V.new(100 + 140, 150, 0)
+dienste.UserInputService.InputChanged:Fire(f2)
+pruefe("Zwei Finger zoomen", math.abs(flaeche.Size.X.Offset / vorGroesse - 2) < 0.02)
+dienste.UserInputService.InputEnded:Fire(f1)
+dienste.UserInputService.InputEnded:Fire(f2)
+sig(gross.ZuMir, "Activated"):Fire()
+pruefe("Zu mir: Figur ist im Bild", flaeche.Position.X.Offset + 0.75 * flaeche.Size.X.Offset < rahmen and flaeche.Position.X.Offset + 0.75 * flaeche.Size.X.Offset > 0)
+for _ = 1, 20 do tasten.KartenZoom("KartenZoom", nil, eingabe(E.MouseWheel, 10, 10, -1)) end
+pruefe("Ganz herausgezoomt passt alles", math.abs(flaeche.Size.X.Offset - rahmen) <= 1 and flaeche.Position.X.Offset == 0)
 taste("TasteFahrzeuge")
+pruefe("Mausrad ist wieder frei", tasten.KartenZoom == nil)
 pruefe("Menü schließt die Karte", gross.Visible == false and fenster.Visible == true)
 taste("TasteKarte")
 pruefe("Karte schließt das Menü", gross.Visible == true and fenster.Visible == false)

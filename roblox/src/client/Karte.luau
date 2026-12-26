@@ -2,6 +2,7 @@
 -- Kleine Karte unten links und große Karte (Taste M). Beide werden aus den Teilen der Stadt
 -- gezeichnet, ein Umbau in Welt.luau erscheint also von selbst. Norden ist oben.
 local CollectionService = game:GetService("CollectionService")
+local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -160,8 +161,112 @@ function Karte.istOffen(): boolean
 	return grossRahmen ~= nil and grossRahmen.Visible
 end
 
+---------------------------------------------------------------- Zoomen und Verschieben der großen Karte
+local MAX_ZOOM = 6
+local kante = 600 -- Bildschirmgröße der großen Karte
+local zoom = 1
+local versatz = Vector2.zero -- linke obere Ecke der Zeichnung im Rahmen
+local finger: { [InputObject]: Vector2 } = {} -- gedrückte Maustaste oder Finger
+
+local function wendeAn()
+	-- Nie über den Rand hinaus schieben
+	local frei = kante * (1 - zoom)
+	versatz = Vector2.new(math.clamp(versatz.X, frei, 0), math.clamp(versatz.Y, frei, 0))
+	gross.flaeche.Size = UDim2.fromOffset(kante * zoom, kante * zoom)
+	gross.flaeche.Position = UDim2.fromOffset(versatz.X, versatz.Y)
+	-- Auf kleinen Bildschirmen würden sich die Namen überlappen, herangezoomt passen sie
+	for _, n in gross.namen do
+		n.Visible = kante * zoom >= 450
+	end
+end
+
+-- Der Punkt "um" (im Rahmen) bleibt beim Zoomen an seiner Stelle
+local function zoome(faktor: number, um: Vector2)
+	local neuerZoom = math.clamp(zoom * faktor, 1, MAX_ZOOM)
+	versatz = um - (um - versatz) * (neuerZoom / zoom)
+	zoom = neuerZoom
+	wendeAn()
+end
+
+local function imRahmen(p: Vector3): Vector2
+	local ecke = grossRahmen.AbsolutePosition
+	return Vector2.new(math.clamp(p.X - ecke.X, 0, kante), math.clamp(p.Y - ecke.Y, 0, kante))
+end
+
+local function zeigeMich()
+	local w = Players.LocalPlayer.Character and Players.LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+	if w and w:IsA("BasePart") then
+		zoom = math.max(zoom, 3)
+		local p = w.CFrame.Position
+		versatz = Vector2.new(kante / 2 - (p.X + HALB) / (HALB * 2) * kante * zoom, kante / 2 - (p.Z + HALB) / (HALB * 2) * kante * zoom)
+		wendeAn()
+	end
+end
+
+local function verbindeBedienung()
+	grossRahmen.InputBegan:Connect(function(eingabe)
+		if eingabe.UserInputType == Enum.UserInputType.MouseButton1 or eingabe.UserInputType == Enum.UserInputType.Touch then
+			finger[eingabe] = imRahmen(eingabe.Position)
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(eingabe)
+		finger[eingabe] = nil
+	end)
+	UserInputService.InputChanged:Connect(function(eingabe)
+		-- Die Maus meldet Bewegung über ein eigenes Objekt, Finger über dasselbe wie beim Antippen
+		local gedrueckt: InputObject? = nil
+		if eingabe.UserInputType == Enum.UserInputType.MouseMovement then
+			for f in finger do
+				if f.UserInputType == Enum.UserInputType.MouseButton1 then
+					gedrueckt = f
+				end
+			end
+		elseif finger[eingabe] then
+			gedrueckt = eingabe
+		end
+		if not gedrueckt or not grossRahmen.Visible then
+			return
+		end
+		local alt, jetzt = finger[gedrueckt], imRahmen(eingabe.Position)
+		finger[gedrueckt] = jetzt
+		local anderer: Vector2? = nil
+		for f, ort in finger do
+			if f ~= gedrueckt then
+				anderer = ort
+			end
+		end
+		if anderer then
+			-- Zwei Finger: spreizen zoomt, gemeinsam bewegen verschiebt
+			versatz += (jetzt - alt) / 2
+			local vorher = math.max((alt - anderer).Magnitude, 10)
+			zoome(math.max((jetzt - anderer).Magnitude, 10) / vorher, (jetzt + anderer) / 2)
+		else
+			versatz += jetzt - alt
+			wendeAn()
+		end
+	end)
+end
+
 function Karte.zeige(offen: boolean)
+	if offen == grossRahmen.Visible then
+		return
+	end
 	grossRahmen.Visible = offen
+	table.clear(finger)
+	if offen then
+		zoom, versatz = 1, Vector2.zero
+		wendeAn()
+		-- Solange die Karte offen ist, gehört das Mausrad ihr und nicht der Kamera
+		ContextActionService:BindActionAtPriority("KartenZoom", function(_, _, eingabe: InputObject)
+			local rad = eingabe.Position.Z
+			if rad ~= 0 then
+				zoome(if rad > 0 then 1.25 else 0.8, imRahmen(eingabe.Position))
+			end
+			return Enum.ContextActionResult.Sink
+		end, false, 3000, Enum.UserInputType.MouseWheel)
+	else
+		ContextActionService:UnbindAction("KartenZoom")
+	end
 end
 
 local function ortVon(spieler: Player): CFrame?
@@ -228,12 +333,26 @@ function Karte.starte(gui: ScreenGui, umschalten: () -> ())
 	}, gui)
 	neu("UIStroke", { Color = PAPIER, Thickness = 6 }, grossRahmen)
 	gross = baueAnsicht(grossRahmen, 24)
-	local zu = neu("TextButton", {
-		Name = "Zu", Text = "X", Font = Enum.Font.FredokaOne, TextSize = 20, TextColor3 = Color3.new(1, 1, 1), ZIndex = 5,
-		BackgroundColor3 = Color3.fromRGB(214, 70, 70), Size = UDim2.fromOffset(38, 38), Position = UDim2.new(1, -46, 0, 8),
-	}, grossRahmen)
-	neu("UICorner", { CornerRadius = UDim.new(0, 12) }, zu)
-	zu.Activated:Connect(umschalten)
+	local function kartenKnopf(name: string, zeichen: string, farbe: Color3, ort: UDim2, tun: () -> ())
+		local k = neu("TextButton", {
+			Name = name, Text = zeichen, Font = Enum.Font.FredokaOne, TextSize = 22, TextColor3 = Color3.new(1, 1, 1), ZIndex = 5,
+			BackgroundColor3 = farbe, Size = UDim2.fromOffset(38, 38), Position = ort,
+		}, grossRahmen)
+		neu("UICorner", { CornerRadius = UDim.new(0, 12) }, k)
+		k.Activated:Connect(tun)
+	end
+	local function mitte(): Vector2
+		return Vector2.new(kante / 2, kante / 2)
+	end
+	kartenKnopf("Zu", "X", Color3.fromRGB(214, 70, 70), UDim2.new(1, -46, 0, 8), umschalten)
+	kartenKnopf("Naeher", "+", TINTE, UDim2.new(1, -46, 1, -134), function()
+		zoome(1.5, mitte())
+	end)
+	kartenKnopf("Weiter", "-", TINTE, UDim2.new(1, -46, 1, -90), function()
+		zoome(1 / 1.5, mitte())
+	end)
+	kartenKnopf("ZuMir", "📍", TINTE, UDim2.new(1, -46, 1, -46), zeigeMich)
+	verbindeBedienung()
 
 	local function passeAn()
 		local platz = gui.AbsoluteSize
@@ -244,13 +363,11 @@ function Karte.starte(gui: ScreenGui, umschalten: () -> ())
 		kleinRahmen.Position = UDim2.new(0, 16, 1, -kleinGroesse - (if touch and hochkant then 250 else 16))
 
 		local leiste = if touch then 0 else 84
-		local kante = math.clamp(math.min(platz.X - 24, platz.Y - 24 - leiste), 200, 800)
+		kante = math.clamp(math.min(platz.X - 24, platz.Y - 24 - leiste), 200, 800)
 		grossRahmen.Size = UDim2.fromOffset(kante, kante)
 		grossRahmen.Position = UDim2.new(0.5, 0, 0.5, -leiste / 2)
-		-- Auf kleinen Bildschirmen würden sich die Namen überlappen
-		for _, n in gross.namen do
-			n.Visible = kante >= 450
-		end
+		zoom, versatz = 1, Vector2.zero
+		wendeAn()
 	end
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(passeAn)
 	passeAn()
@@ -278,11 +395,11 @@ function Karte.starte(gui: ScreenGui, umschalten: () -> ())
 		if (cf.Position - letzte).Magnitude > 0.3 or letzteGroesse ~= kleinGroesse then
 			letzte, letzteGroesse = cf.Position, kleinGroesse
 			-- Die ganze Karte so verschieben, dass die Figur in der Mitte steht
-			local kante = kleinGroesse * HALB * 2 / AUSSCHNITT
-			klein.flaeche.Size = UDim2.fromOffset(kante, kante)
+			local ganz = kleinGroesse * HALB * 2 / AUSSCHNITT
+			klein.flaeche.Size = UDim2.fromOffset(ganz, ganz)
 			klein.flaeche.Position = UDim2.fromOffset(
-				kleinGroesse / 2 - (cf.Position.X + HALB) / (HALB * 2) * kante,
-				kleinGroesse / 2 - (cf.Position.Z + HALB) / (HALB * 2) * kante
+				kleinGroesse / 2 - (cf.Position.X + HALB) / (HALB * 2) * ganz,
+				kleinGroesse / 2 - (cf.Position.Z + HALB) / (HALB * 2) * ganz
 			)
 		end
 		if grossRahmen.Visible then
