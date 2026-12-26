@@ -65,6 +65,12 @@ function kasten(m, x0, x1, y0, y1, z0, z1, fest = true) { y0 += hoch; y1 += hoch
   }
   if (fest) feste.push([x0, y0, z0, x1, y1, z1]);
 }
+// Schräge Decke über einer Treppe: außen glatt, als fester Körper in kleinen Stufen
+function schraeg(m, x0, x1, z0, z1, f, d) {
+  const g = new T.BoxGeometry(x1 - x0, d, z0 - z1); g.translate((x0 + x1) / 2, d / 2, (z0 + z1) / 2); const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + f(p.getZ(i))); g.computeVertexNormals();
+  const n = g.attributes.normal, u = g.attributes.uv; for (let i = 0; i < p.count; i++) Math.abs(n.getX(i)) > .5 ? u.setXY(i, p.getZ(i) / 2, p.getY(i) / 2) : u.setXY(i, p.getX(i) / 2, p.getZ(i) / 2); sammel.has(m) || sammel.set(m, []); sammel.get(m).push(g);
+  for (let z = z0; z > z1; z -= .3) feste.push([x0, f(z), Math.max(z1, z - .3), x1, f(z) + d, z]);
+}
 const flach = []; const belag = (m, x0, x1, z0, z1) => flach.push([m, x0, x1, z0, z1]);
 function bodenBauen() {
   const einmal = l => [...new Set(l.map(v => Math.round(v * 1000) / 1000))].sort((a, b) => a - b), X = einmal(flach.flatMap(f => [f[1], f[2]])), Z = einmal(flach.flatMap(f => [f[3], f[4]])), je = new Map();
@@ -153,7 +159,8 @@ for (let c = KA; c < VA; c++) { const [x, z] = mitte(c), i = (c - KA) % GN, j = 
 waende.push(new T.Mesh(mergeGeometries(felsG), L(0xa6a4c4, tStein, {flatShading: true}))); S.add(waende[2]); felsG.length = 0;
 // Lavamine: hinter der dritten Tür im Gang LEVELS führt eine Treppe 7 m nach unten
 const vStein = L(0x94786c, tStein), stufe = k => -(k + 1) * .25, treppeY = z => stufe(klemm(Math.floor((-11.3 - z) / .36), 0, TS - 1));
-for (let k = 0; k < TS; k++) { const z = -11.3 - k * .36, y = stufe(k); kasten(vStein, 12.4, 14.2, y - .5, y, z - .36, z); feste.at(-1).bleibt = true; if (k % 3 === 0) kasten(vStein, 12.1, 14.5, y + 2.45, y + 2.85, z - 1.1, z + .02); }
+for (let k = 0; k < TS; k++) { const z = -11.3 - k * .36, y = stufe(k); kasten(vStein, 12.4, 14.2, y - .5, y, z - .36, z); feste.at(-1).bleibt = true; }
+schraeg(vStein, 12.1, 14.5, -11.2, -21.35, z => 2.35 + (z + 11.3) / .36 * .25, .5);
 for (const [a, b] of [[12.1, 12.4], [14.2, 14.5]]) { kasten(vStein, a, b, LT - .3, 2.7, -16.7, -11.3); kasten(vStein, a, b, LT - .3, -.6, -23.2, -16.7); }
 hoch = LT; kasten(vStein, 3.9, 24.3, -.4, 0, -43.3, -21.3, false); { const b = [-26, LT - 2, -64, 42, LT, -11]; b.bleibt = true; feste.push(b); } kasten(vStein, 12.1, 14.5, 2.4, 2.8, -23.2, -20.9);
 for (let c = VA; c < offen.length; c++) { const [x, z] = mitte(c), i = (c - VA) % GN, j = Math.floor((c - VA) / GN);
@@ -164,7 +171,8 @@ for (let c = VA; c < offen.length; c++) { const [x, z] = mitte(c), i = (c - VA) 
 hoch = 0;
 // Laden: Die Treppe hinten in der Halle führt 7 m hinunter in einen großen Raum neben der Lavamine
 const lStein = L(0xc0a184, tStein), lHolz = L(0xa87850, tHolz), LAZ = -12.3, LAS = .34, LAX = [-16.4, 3.2], LAR = [-38.6, -21.82], ladenY = z => stufe(klemm(Math.floor((LAZ - z) / LAS), 0, TS - 1)), THEKE = [-25.6, -29, -32.4, -35.8], TX = [-13.4, -.6];
-for (let k = 0; k < TS; k++) { const z = LAZ - k * LAS, y = stufe(k); kasten(lStein, .6, 2.4, y - .5, y, z - LAS, z); feste.at(-1).bleibt = true; kasten(teppich, .95, 2.05, y, y + .012, z - LAS, z, false); if (k > 11 && k % 3 === 0) kasten(lStein, .3, 2.7, y + 2.45, y + 2.85, z - 1.04, z + .02); }
+for (let k = 0; k < TS; k++) { const z = LAZ - k * LAS, y = stufe(k); kasten(lStein, .6, 2.4, y - .5, y, z - LAS, z); feste.at(-1).bleibt = true; kasten(teppich, .95, 2.05, y, y + .012, z - LAS, z, false); }
+schraeg(lStein, .3, 2.7, -16.5, -21.62, z => 2.35 + (z - LAZ) / LAS * .25, .5);
 kasten(lStein, .3, 2.7, -1, -.01, -16.62, -16.38); kasten(lStein, .6, 2.4, -.5, -.01, LAZ, LAZ + .3, false); for (const [a, b] of [[.3, .6], [2.4, 2.7]]) kasten(lStein, a, b, LT - .3, -.01, LAR[1], LAZ);
 kasten(holz, 2.4, 2.5, .82, .92, -16, -12.3); kasten(null, 2.4, 2.5, 0, .82, -16, -12.3); for (let z = -12.36; z > -16; z -= .52) kasten(holz, 2.42, 2.48, 0, .82, z - .03, z + .03, false);
 hoch = LT; { const [a, b] = LAX, [c, d] = LAR, H = 4.6; kasten(lHolz, a, b, -.3, 0, c, d, false); kasten(lStein, a - .3, b + .3, H, H + .2, c - .3, d + .3); kasten(lStein, a - .3, a, 0, H, c, d); kasten(lStein, b, b + .3, 0, H, c, d); kasten(lStein, a - .3, b + .3, 0, H, c - .3, c); kasten(lStein, a - .3, .6, 0, H, d, d + .3); kasten(lStein, 2.4, b + .3, 0, H, d, d + .3); kasten(lStein, .6, 2.4, 2.5, H, d, d + .3);
@@ -973,7 +981,7 @@ function ichZeigen(aktiv, dt) { // Körper, Arme und getragene Dinge
   const e = new T.Euler().setFromQuaternion(kopfQ, 'YXZ'); let d = e.y - koerperY; d = Math.atan2(Math.sin(d), Math.cos(d)); koerperY += vorschau ? d : Math.abs(d) > 1.1 ? d - Math.sign(d) * 1.1 : d * Math.min(1, dt * 3);
   eigenKoerper.visible = aktiv; eigenRumpf.position.copy(kopfW); eigenRumpf.rotation.y = koerperY; hacke.visible = false; waffen.forEach(w => w.mesh.visible = false); const zone = inMine(kopfW);
   kugelBild.visible = false; eigen.forEach((g, i) => { fingerSchritt(i, dt); const h = hand[i], da = aktiv && (vorschau || !!h.ctl), n = i ? 1 : -1; g.visible = da; g.position.copy(h.pos); g.quaternion.copy(h.q);
-    const sch = V(n * .2, -.25, .13).applyAxisAngle(OBEN, koerperY).add(kopfW), hg = V(0, 0, .055).applyQuaternion(h.q).add(h.pos), L1 = .34, L2 = .34, ab = hg.clone().sub(sch), l = Math.min(ab.length(), 2), m = sch.clone().lerp(hg, .5), bieg = Math.sqrt(Math.max(.0025, L1 * L1 - l * l / 4)); const aus = V(n * .55, -.8, .25).applyAxisAngle(OBEN, koerperY); ab.normalize(); aus.addScaledVector(ab, -aus.dot(ab)).normalize(); m.addScaledVector(aus, Math.min(bieg, .22)); m.y = Math.max(m.y, Math.min(boden0(), hg.y) + .05); // Ellbogen nicht in den Boden, auch in Keller und Staff-Raum
+    const sch = V(n * .2, -.25, .13).applyAxisAngle(OBEN, koerperY).add(kopfW), hg = V(0, 0, .055).applyQuaternion(h.q).add(h.pos), L1 = .34, L2 = .34, ab = hg.clone().sub(sch), l = Math.min(ab.length(), 2), m = sch.clone().lerp(hg, .5), bieg = Math.sqrt(Math.max(.0025, L1 * L1 - l * l / 4)); const aus = V(n * .55, -.8, .25).applyAxisAngle(OBEN, koerperY); ab.normalize(); aus.addScaledVector(ab, -aus.dot(ab)).normalize(); m.addScaledVector(aus, Math.min(bieg, .22)); m.y = Math.min(Math.max(m.y, Math.min(boden0(), hg.y) + .05), Math.max(sch.y, hg.y)); // Ellbogen nicht in den Boden, auch in Keller und Staff-Raum
     strecke(eigenArm[i * 2], sch, m, .068); strecke(eigenArm[i * 2 + 1], m, hg, .054); eigenEll[i].position.copy(m); eigenEll[i + 2].position.copy(sch); [eigenArm[i * 2], eigenArm[i * 2 + 1], eigenEll[i], eigenEll[i + 2]].forEach(x => x.visible = da);
     const ding = vorschau ? zone && !jg.an && (i ? 'waffe' : 'hacke') : halt[i]; if (ding === 'hacke') { if (hacke.parent !== g) g.add(hacke); hacke.visible = true; } if (ding === 'waffe') { const w = waffen[ich.an.waffe].mesh; if (w.parent !== g) g.add(w); w.visible = true; if (kugelBild.parent !== g) g.add(kugelBild); kugelBild.position.set(0, .115, .035); kugelBild.rotation.x = -.35; kugelBild.visible = da; } const mg = halt[i]; magMesh[i].visible = da && mg?.mag != null; if (magMesh[i].visible) { magMesh[i].geometry = gMag[mg.mag]; magMesh[i].position.set(0, -.01, -.05).applyQuaternion(h.q).add(h.pos); magMesh[i].quaternion.copy(h.q); } });
   const ab = !vorschau && sack.ort !== 'ruecken'; sackMesh.visible = aktiv && !jg.an; sackZu.visible = !ab; sackAuf.visible = sackErze.visible = ab && !invAuf; if (ab) { sackMesh.position.copy(sack.p); sackMesh.quaternion.copy(sack.q); } else { sackMesh.position.set(0, -.36, .3).applyAxisAngle(OBEN, koerperY).add(kopfW); sackMesh.rotation.set(0, koerperY, 0); }
@@ -1488,7 +1496,7 @@ function vrSchritt(dt) {
   { const z = Math.max(1, Math.ceil(schub.length() / .12)); schub.divideScalar(z); for (let i = 0; i < z; i++) { rig.position.add(schub); kopfW.add(schub); koerper(.45); } } const echt = rig.position.clone().sub(vorher).divideScalar(dt);
   verlauf.push(echt); if (verlauf.length > 6) verlauf.shift();
   if (n) { vrSchritt.fest = true; } else if (vrSchritt.fest) { vrSchritt.fest = false; const m = V(); verlauf.slice(0, -1).forEach(v => m.add(v)); m.divideScalar(Math.max(1, verlauf.length - 1)); if (m.length() > .5) { m.multiplyScalar(mods.tempo ? 2.1 : 1.15); { const max = mods.tempo ? 13 : mods.arme ? 8.5 : 6.5; if (m.length() > max) m.setLength(max); } vel.copy(m); } }
-  rig.updateMatrixWorld(true); for (const h of hand) if (h.ctl) { const z = handZiel(h); if (!h.fest) { h.pos.copy(z); raus(h.pos, .05); } }
+  rig.updateMatrixWorld(true); for (const h of hand) if (h.ctl) { const z = handZiel(h); if (h.fest && h.pos.distanceTo(z) > .4) { h.fest = false; h.pos.copy(fahrt(kopfW, z, .05) || z); } else if (!h.fest) { h.pos.copy(z); raus(h.pos, .05); } } // hängt eine Hand fest, kommt sie zum Körper zurück
   // Drehen mit dem rechten Stick
   const ax = hand[1].quelle?.gamepad?.axes, x = ax ? ax[2] ?? ax[0] ?? 0 : 0; let w = 0;
   if (ich.drehen % 3 === 0) { if (Math.abs(x) > .7 && !vrSchritt.dreh) { w = -Math.sign(x) * PI / 6; vrSchritt.dreh = true; } if (Math.abs(x) < .4) vrSchritt.dreh = false; } else if (ich.drehen % 3 === 1 && Math.abs(x) > .2) w = -x * 2.2 * dt;
