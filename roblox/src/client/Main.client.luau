@@ -7,6 +7,7 @@ workspace:WaitForChild("Stadt")
 
 local Animator = require(script.Parent.Animator)
 local Fahren = require(script.Parent.Fahren)
+local Karte = require(script.Parent.Karte)
 local Oberflaeche = require(script.Parent.Oberflaeche)
 local Steuerung = require(script.Parent.Steuerung)
 local Umgebung = require(script.Parent.Umgebung)
@@ -18,6 +19,7 @@ Nachricht.OnClientEvent:Connect(function(art: string, daten: any)
 	elseif art == "Auftrag" then
 		Oberflaeche.auftrag(daten)
 		Umgebung.ziel(daten and daten.ziel)
+		Karte.ziel(daten and daten.ziel)
 	elseif art == "Hinweis" then
 		Oberflaeche.hinweis(daten.text, daten.art)
 	elseif art == "Laden" then

@@ -8,6 +8,7 @@ local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Config = require(ReplicatedStorage:WaitForChild("Gemeinsam"):WaitForChild("Config"))
+local Karte = require(script.Parent.Karte)
 local Steuerung = require(script.Parent.Steuerung)
 local Aktion = ReplicatedStorage:WaitForChild("Aktion") :: RemoteEvent
 
@@ -194,6 +195,7 @@ local HILFE = {
 	{ "Umfallen", "R, B oder der Knopf. Einfach so, weil es lustig ist." },
 	{ "Fahrzeuge", "Den Roller hast du schon. Ruf ihn über das Fahrzeug-Menü. Mehr gibt es im Autohaus." },
 	{ "Häuser", "Vier Häuser stehen zum Verkauf. Sie bringen jede Minute Miete und werden dein Startpunkt." },
+	{ "Karte", "Unten links siehst du deine Umgebung. Mit M oder dem Karten-Knopf öffnest du die ganze Stadt. Gelb blinkt dein Job-Ziel, grün sind Mitspieler." },
 	{ "Goldene Enten", "15 Stück sind versteckt. Wer alle findet, bekommt einen dicken Bonus." },
 }
 
@@ -247,6 +249,7 @@ local function fuelle()
 end
 
 function Oberflaeche.oeffne(name: string)
+	Karte.zeige(false)
 	offen = name
 	inhalt.CanvasPosition = Vector2.zero
 	fuelle()
@@ -267,6 +270,12 @@ local function schalte(name: string): () -> ()
 			Oberflaeche.oeffne(name)
 		end
 	end
+end
+
+local function schalteKarte()
+	local auf = not Karte.istOffen()
+	schliesse()
+	Karte.zeige(auf)
 end
 
 local function springe()
@@ -296,6 +305,7 @@ local TASTEN: { Taste } = {
 		Aktion:FireServer("nachhause")
 	end, code = Enum.KeyCode.Three },
 	{ pc = "4", controller = "", bild = "❓", name = "Hilfe", farbe = TINTE, tun = schalte("hilfe"), code = Enum.KeyCode.Four },
+	{ pc = "M", controller = "", bild = "🗺️", name = "Karte", farbe = GRUEN, tun = schalteKarte, code = Enum.KeyCode.M },
 }
 
 local function baueLeiste()
@@ -339,7 +349,8 @@ local function baueLeiste()
 	local function passeAn()
 		local platz = gui.AbsoluteSize
 		local hochkant = platz.Y > platz.X
-		local rand = if touch and not hochkant then 230 else 20
+		-- Am PC bleibt links Platz für die kleine Karte
+		local rand = if not touch then 420 elseif hochkant then 20 else 240
 		skala.Scale = math.clamp((platz.X - rand) / gesamt, 0.4, 1)
 		leiste.Position = UDim2.new(0.5, 0, 1, if touch and hochkant then -170 else -10)
 	end
@@ -370,6 +381,7 @@ end
 
 function Oberflaeche.starte()
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	Karte.starte(gui, schalteKarte)
 	baueLeiste()
 	RunService.Heartbeat:Connect(function()
 		if ende then

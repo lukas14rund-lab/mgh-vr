@@ -192,7 +192,7 @@ local fertig = {}
 local function ohnePosition(quelle)
 	quelle = string.gsub(quelle, "([%w_]+)%.Position = ([^\n]+)", function(ding, wert)
 		-- Oberfläche (UDim2) bleibt, wie sie ist
-		return if string.find(wert, "^UDim2") then `{ding}.UIPOS = {wert}` else `{ding}.CFrame = CFrame.new({wert})`
+		return if string.find(wert, "^UDim2") or string.find(wert, "^aufKarte") then `{ding}.UIPOS = {wert}` else `{ding}.CFrame = CFrame.new({wert})`
 	end)
 	for _, name in ERSETZT do
 		quelle = string.gsub(quelle, "%." .. name .. "%f[^%w_]", ".T_" .. name)
@@ -293,7 +293,7 @@ end
 for _, d in oberflaeche:GetChildren() do
 	if d:FindFirstChildOfClass("ScrollingFrame") then fenster = d end
 end
-pruefe("Alle Tasten in der Leiste", zahl == (if handy then 7 else 9), zahl)
+pruefe("Alle Tasten in der Leiste", zahl == (if handy then 8 else 10), zahl)
 local breite = leiste.Size.X.Offset * leiste:FindFirstChildOfClass("UIScale").Scale
 pruefe("Leiste passt auf den Bildschirm", breite <= (if handy then 740 - 200 else 1280), breite)
 local function taste(name) tasten[name](name, roblox.Enum.UserInputState.Begin) end
@@ -305,9 +305,33 @@ sig(leiste:FindFirstChild("Hilfe"), "Activated"):Fire()
 pruefe("Klick auf Hilfe öffnet Hilfe", fenster.Visible == true)
 taste("TasteHilfe")
 
+---------------------------------------------------------------- Karte
+local klein, gross = oberflaeche:FindFirstChild("KleineKarte"), oberflaeche:FindFirstChild("GrosseKarte")
+pruefe("Karten gezeichnet", #klein.Flaeche.Stadt:GetChildren() > 100 and #gross.Flaeche.Stadt:GetChildren() > 100)
+pruefe("Große Karte anfangs zu", gross.Visible == false)
+taste("TasteKarte")
+pruefe("M öffnet die Karte", gross.Visible == true)
+geh(V.new(165, 3, -165))
+bilder(2)
+local mx, my = klein.Flaeche.Position.X.Offset, klein.Flaeche.Position.Y.Offset
+local kante, halb = klein.Flaeche.Size.X.Offset, klein.Size.X.Offset / 2
+pruefe("Kleine Karte folgt der Figur", math.abs(mx + 0.75 * kante - halb) < 1 and math.abs(my + 0.25 * kante - halb) < 1, mx)
+pruefe("Pfeil auf der großen Karte", math.abs(gross.Flaeche.Zeichen.Ich.Position.X.Scale - 0.75) < 0.01)
+taste("TasteFahrzeuge")
+pruefe("Menü schließt die Karte", gross.Visible == false and fenster.Visible == true)
+taste("TasteKarte")
+pruefe("Karte schließt das Menü", gross.Visible == true and fenster.Visible == false)
+taste("TasteKarte")
+pruefe("M schließt die Karte", gross.Visible == false)
+if not handy then
+	pruefe("Leiste und kleine Karte überlappen nicht", (1280 - breite) / 2 > 16 + klein.Size.X.Offset + 8, breite)
+end
+
 ---------------------------------------------------------------- Pizza
 drueck("job:pizza")
 takt()
+bilder(1)
+pruefe("Job-Ziel auf der Karte", klein.Flaeche.Zeichen.Ziel.Visible == true)
 pruefe("Pizza in der Hand", Greifen.haelt(ich) ~= nil and ich.Character:GetAttribute("Haelt") == true)
 sende("werfen")
 takt()
