@@ -8,7 +8,8 @@
 *{box-sizing:border-box}html,body{margin:0;height:100%;background:#050304;color:#f3e4c4;font:17px/1.45 system-ui,sans-serif;overflow:hidden}
 canvas{display:block;touch-action:none}
 #start{position:fixed;inset:0;overflow:auto;display:flex;flex-direction:column;gap:14px;padding:28px max(24px,5vw);background:linear-gradient(transparent 30%,#050304f0 88%),url(cover.jpg) 38% 30%/cover #050304}
-#start[hidden],#pv[hidden],#mod[hidden]{display:none}
+#frage{position:fixed;inset:0;z-index:5;display:flex;overflow:auto;padding:20px;background:#000b}#frage>div{margin:auto;background:#1a1210;border:2px solid #5c3a20;border-radius:14px;padding:24px;max-width:460px;display:flex;flex-direction:column;gap:16px}#frage h2{margin:0;font-size:26px;line-height:1.2}
+#frage[hidden],#mikro[hidden],#start[hidden],#pv[hidden],#mod[hidden]{display:none}
 h1{margin:auto 0 0;font-size:clamp(56px,11vw,120px);line-height:1;font-weight:900;text-shadow:0 4px 0 #5c0b10}
 p{margin:0;max-width:60ch}.r{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
 button{font:700 17px system-ui,sans-serif;min-height:48px;padding:10px 22px;border:0;border-radius:8px;background:#c1121f;color:#fff;cursor:pointer}
@@ -23,7 +24,8 @@ button.b{background:#2a211c;color:#f3e4c4}button:disabled{background:#4a3a36;col
 <div class="r"><button id="vr" disabled>In VR spielen</button><button id="vor" class="b" disabled>Vorschau ohne Brille</button></div>
 <p id="netz" role="status">Verbinde mit anderen Spielern …</p>
 <p id="dank">Affen-Modell nachgebaut nach <a href="https://sketchfab.com/3d-models/fearing-gorilla-new-player-model-529ba74072e4409d89695d9e3ba3d4be">„Fearing Gorilla New Player Model“</a> von octoprosxl (<a href="https://creativecommons.org/licenses/by/4.0/deed.de">CC BY 4.0</a>, verändert)</p></div>
-<div id="pv" hidden><div class="r"><button data-m="1" aria-label="Vorwärts">Vor</button><button data-m="-1" aria-label="Rückwärts">Zurück</button></div><span>Ziehen: umsehen. Tippen: Knöpfe, hacken oder schießen.</span><div class="r"><button id="mod" hidden>Mods</button><button id="lampe">Lampe</button><button id="aus">Ende</button></div></div>
+<div id="frage" role="dialog" aria-modal="true" aria-labelledby="ftitel" hidden><div><h2 id="ftitel">Willst du im Spiel reden?</h2><p id="ftext">Dann braucht das Spiel dein Mikrofon. Dich hören nur Leute, die im selben Raum mit Code sind. Es wird nichts aufgenommen. Stumm schalten kannst du dich im Spiel am Computer: OPTIONEN, Taste M.</p><div class="r"><button id="fja">Ja, Mikrofon an</button><button id="fnein" class="b">Nein, nur zuhören</button></div></div></div>
+<div id="pv" hidden><div class="r"><button data-m="1" aria-label="Vorwärts">Vor</button><button data-m="-1" aria-label="Rückwärts">Zurück</button></div><span>Ziehen: umsehen. Tippen: Knöpfe, hacken oder schießen.</span><div class="r"><button id="mod" hidden>Mods</button><button id="mikro" hidden>Mikro: aus</button><button id="lampe">Lampe</button><button id="aus">Ende</button></div></div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.158.0/examples/jsm/"}}</script>
 <script>addEventListener('error',()=>{document.getElementById('info').textContent||0;if(!window.bereit)document.getElementById('info').textContent='Das Spiel konnte nicht geladen werden. Bitte lade die Seite neu.'},true)</script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js" integrity="sha384-nlUQ8ZqCbvStErob+biJNzSgltf6urV3VGqhfIfzhmg9RXmpeRm76ELw0pYnKlTR" crossorigin="anonymous"></script>
