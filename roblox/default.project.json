@@ -21,6 +21,8 @@
         "GlobalShadows": true,
         "EnvironmentDiffuseScale": 0.5
       },
+      "Sonnenstrahlen": { "$className": "SunRaysEffect", "$properties": { "Intensity": 0.06, "Spread": 0.7 } },
+      "Farben": { "$className": "ColorCorrectionEffect", "$properties": { "Contrast": 0.08, "Saturation": 0.06 } },
       "Atmosphaere": {
         "$className": "Atmosphere",
         "$properties": { "Density": 0.22, "Haze": 0.8, "Color": [0.8, 0.9, 1.0] }

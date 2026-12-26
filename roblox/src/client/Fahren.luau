@@ -10,6 +10,7 @@ local Fahren = {}
 local ich = Players.LocalPlayer
 local strahl = RaycastParams.new()
 strahl.FilterType = Enum.RaycastFilterType.Exclude
+strahl.RespectCanCollide = true -- Linien, Laub und Ähnliches sind kein Boden
 
 local function naehere(wert: number, ziel: number, schritt: number): number
 	return if wert < ziel then math.min(wert + schritt, ziel) else math.max(wert - schritt, ziel)
@@ -45,7 +46,10 @@ local function fahre(sitz: VehicleSeat, dt: number)
 		local bremst = gas * vor < 0
 		vor = naehere(vor, ziel, dt * (if bremst then def.schub * 2 elseif gas == 0 then def.schub * 0.6 else def.schub))
 		local quer = v.X * math.exp(-7 * dt)
-		chassis.AssemblyLinearVelocity = cf:VectorToWorldSpace(Vector3.new(quer, v.Y, -vor))
+		-- Zu tief? Dann sanft anheben, damit der Wagen nie im Boden hängt und Kanten weich nimmt
+		local fehlt = (0.6 + def.rad * 1.9) - (cf.Position - boden.Position).Magnitude
+		local hoch = if fehlt > 0.04 then math.max(v.Y, math.min(fehlt * 14, 12)) else v.Y
+		chassis.AssemblyLinearVelocity = cf:VectorToWorldSpace(Vector3.new(quer, hoch, -vor))
 		-- Bei hohem Tempo weniger einschlagen
 		local griff = math.clamp(vor / 14, -1, 1) / (1 + math.max(0, math.abs(vor) - 40) / 90)
 		local soll = -sitz.SteerFloat * def.lenkung * griff
@@ -69,10 +73,26 @@ function Fahren.starte()
 				local tempo = -chassis.CFrame:VectorToObjectSpace(chassis.AssemblyLinearVelocity).Z
 				local rolle = ((m:GetAttribute("Rolle") :: number?) or 0) - tempo * dt / (m:GetAttribute("Radius") :: number)
 				m:SetAttribute("Rolle", rolle % (math.pi * 2))
+				local radius = m:GetAttribute("Radius") :: number
+				local kamera = workspace.CurrentCamera
+				local nah = not kamera or (kamera.CFrame.Position - chassis.Position).Magnitude < 300
+				strahl.FilterDescendantsInstances = if ich.Character then { m, ich.Character } else { m }
 				for _, motor in chassis:GetChildren() do
 					if motor:IsA("Motor6D") then
 						local ein = if motor.Name == "Vorderrad" then -lenk.SteerFloat * 0.45 else 0
-						motor.Transform = CFrame.Angles(0, ein, 0) * CFrame.Angles(rolle, 0, 0)
+						-- Jedes Rad sucht seinen Boden und steht darauf, statt darin zu versinken
+						local hub = 0
+						if nah then
+							local cf = chassis.CFrame * motor.C0
+							local nabe = cf.Position
+							local auf = chassis.CFrame.UpVector
+							local treffer = workspace:Raycast(nabe + auf * radius * 1.5, -auf * radius * 3, strahl)
+							if treffer then
+								local abstand = (nabe - treffer.Position):Dot(auf)
+								hub = math.clamp(radius + 0.04 - abstand, -radius * 0.4, radius * 1.5)
+							end
+						end
+						motor.Transform = CFrame.new(0, hub, 0) * CFrame.Angles(0, ein, 0) * CFrame.Angles(rolle, 0, 0)
 					end
 				end
 			end

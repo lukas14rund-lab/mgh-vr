@@ -109,7 +109,11 @@ roblox.implementMethod("Sound", "Play", function() end)
 roblox.implementMethod("Terrain", "FillBlock", function() end)
 local platzVoll = false
 roblox.implementMethod("Workspace", "GetPartBoundsInBox", function() return if platzVoll then { { CanCollide = true } } else {} end)
-roblox.implementMethod("Workspace", "Raycast", function() return { Normal = roblox.Vector3.yAxis } end)
+roblox.implementMethod("Workspace", "Raycast", function(_, von, weg)
+	-- Ebener Boden auf Höhe 0
+	local t = if weg.Y < 0 then -von.Y / weg.Y else 2
+	return if t >= 0 and t <= 1 then { Normal = roblox.Vector3.yAxis, CFrame = { Position = von + weg * t } } else nil
+end)
 roblox.implementMethod("Workspace", "GetServerTimeNow", function() return os.clock() end)
 
 ---------------------------------------------------------------- Dienste und Spieler
@@ -320,6 +324,14 @@ do
 	for _, d in oberflaeche.GrosseKarte.Flaeche.Zeichen:GetChildren() do
 		if d.Name == "Ort" then orte += 1 end
 	end
+	local tief, hoch = math.huge, -math.huge
+	for _, d in workspace.Stadt:GetDescendants() do
+		if d.Name == "Strasse" or d.Name == "Gehweg" or d.Name == "Grundstueck" or d.Name == "Wiese" then
+			local oben = d.CFrame.Position.Y + d.Size.Y / 2
+			tief, hoch = math.min(tief, oben), math.max(hoch, oben)
+		end
+	end
+	pruefe("Boden und Straßen sind eben", hoch - tief < 0.2, hoch - tief)
 	pruefe("14 Jobs in der Welt", jobs == 14, jobs)
 	pruefe("Alle Orte auf der Karte", orte == jobs + 2 + 6 + 1, orte)
 	pruefe("25 Enten", enten == 25, enten)
@@ -501,18 +513,33 @@ bilder(30)
 local tempo = wagen.PrimaryPart.T_AssemblyLinearVelocity
 pruefe("Gas beschleunigt nach vorn", tempo:Dot(wagen.PrimaryPart.CFrame.LookVector) > 10, tempo)
 pruefe("Rechts lenken dreht nach rechts", wagen.PrimaryPart.T_AssemblyAngularVelocity.Y < 0)
+local function parke(ort)
+	wagen:PivotTo(roblox.CFrame.new(ort.X, 2.6, ort.Z))
+	wagen.PrimaryPart.T_AssemblyLinearVelocity = V.zero
+end
+-- Wagen künstlich absacken lassen: Räder müssen trotzdem auf dem Boden stehen
+wagen:PivotTo(roblox.CFrame.new(0, 1.7, 60))
+bilder(2)
+local tiefstes = math.huge
+for _, d in wagen.PrimaryPart:GetChildren() do
+	if d.ClassName == "Motor6D" then
+		tiefstes = math.min(tiefstes, (wagen.PrimaryPart.CFrame * d.C0 * d.T_Transform).Position.Y - wagen:GetAttribute("Radius"))
+	end
+end
+pruefe("Räder stehen auf dem Boden", tiefstes > -0.01 and tiefstes < 0.15, tiefstes)
+pruefe("Abgesackter Wagen wird angehoben", wagen.PrimaryPart.T_AssemblyLinearVelocity.Y > 1)
 wagen.PrimaryPart.T_AssemblyLinearVelocity = V.zero
 
 local vorher = p.geld
 drueck("job:taxi")
 for _ = 1, 3 do
 	takt()
-	wagen:PivotTo(roblox.CFrame.new(auftrag().ziel))
+	parke(auftrag().ziel)
 	takt()
 	takt()
 	pruefe("Fahrgast sitzt im Wagen", wagen:FindFirstChild("Fahrgast") ~= nil)
 	bilder(3)
-	wagen:PivotTo(roblox.CFrame.new(auftrag().ziel))
+	parke(auftrag().ziel)
 	takt()
 end
 pruefe("Taxi-Schicht bezahlt", p.geld >= vorher + 3 * 40 and auftrag() == nil, p.geld - vorher)
@@ -524,7 +551,7 @@ do
 	takt()
 	local start = os.clock()
 	while auftrag() and os.clock() - start < 30 do
-		wagen:PivotTo(roblox.CFrame.new(auftrag().ziel))
+		parke(auftrag().ziel)
 		task.wait(0.1)
 	end
 	pruefe("Bus: alle Haltestellen bezahlt", auftrag() == nil and p.geld == vorher + 10 * 28 + 80, p.geld - vorher)
