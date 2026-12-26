@@ -22,6 +22,8 @@ Spielstände werden erst im veröffentlichten Spiel gespeichert. Zum Testen in S
 | Reden, kaufen, einsteigen | E | X | Knopf antippen |
 | Aussteigen | Leertaste | A | Springen |
 
+Fahrzeuge, Kleidung, Zuhause und Hilfe liegen auf den Tasten 1 bis 4. Alle Tasten stehen im Spiel unten in einer Leiste und lassen sich auch anklicken.
+
 ## Was es gibt
 
 - **5 Jobs:** Pizza ausliefern, Müll sammeln, Äpfel pflücken, Taxi fahren, Stadtrennen
@@ -35,4 +37,4 @@ Spielstände werden erst im veröffentlichten Spiel gespeichert. Zum Testen in S
 Preise, Löhne, Tempo und Farben stehen in `src/shared/Config.luau`, die Stadt in `src/shared/Welt.luau`.
 
 - `./bauen.sh` baut `Wackelhausen.rbxl` neu (braucht [Rojo](https://rojo.space) und [Lune](https://lune-org.github.io/docs)). Achtung: Das überschreibt Änderungen, die nur in der `.rbxl` stecken.
-- `lune run werkzeuge/test.luau` spielt Jobs, Käufe und Fahrzeuge gegen eine nachgebaute Engine durch. Physik prüft das nicht.
+- `lune run werkzeuge/test.luau` (mit `handy` als Zusatz für die Touch-Ansicht) spielt Jobs, Käufe und Fahrzeuge gegen eine nachgebaute Engine durch. Physik prüft das nicht.

@@ -47,7 +47,7 @@ local function ereignis(klasse, name)
 end
 -- Eingebaute Felder lassen sich in Lune nicht ersetzen. Sie heißen im Test deshalb T_Name,
 -- und der Lader schreibt die Zugriffe im geprüften Code entsprechend um.
-local ERSETZT = { "SeatPart", "Sit", "FloorMaterial", "Occupant", "ThrottleFloat", "SteerFloat", "Transform", "AssemblyLinearVelocity", "AssemblyAngularVelocity" }
+local ERSETZT = { "SeatPart", "Sit", "FloorMaterial", "Occupant", "ThrottleFloat", "SteerFloat", "Transform", "AssemblyLinearVelocity", "AssemblyAngularVelocity", "AbsoluteSize" }
 local function feld(klasse, name, standard)
 	roblox.implementProperty(klasse, if table.find(ERSETZT, name) then "T_" .. name else name, function(i)
 		local _, f = eins(i)
@@ -83,6 +83,7 @@ for _, k in { "VehicleSeat", "Seat" } do
 		h.T_SeatPart = eins(s)
 	end)
 end
+feld("ScreenGui", "AbsoluteSize", if process.args[1] == "handy" then roblox.Vector2.new(740, 340) else roblox.Vector2.new(1280, 720))
 feld("VehicleSeat", "ThrottleFloat", 0)
 feld("VehicleSeat", "SteerFloat", 0)
 feld("Motor6D", "Transform", roblox.CFrame.identity)
@@ -137,6 +138,7 @@ function Spieler:GetPlayers() return anwesend end
 function Spieler:GetPlayerFromCharacter(c) return if ich.Character == c then ich else nil end
 local gespeichert = {}
 local stadtTags
+local tasten: any = {}
 local dienste: any = {
 	Players = Spieler,
 	RunService = { Stepped = signal(), Heartbeat = signal() },
@@ -171,8 +173,8 @@ local dienste: any = {
 		GetAsync = function(_, k) return gespeichert[k] end,
 		SetAsync = function(_, k, w) gespeichert[k] = w end,
 	} end },
-	UserInputService = { TouchEnabled = true, InputBegan = signal() },
-	ContextActionService = { BindAction = function() end },
+	UserInputService = { TouchEnabled = process.args[1] == "handy", KeyboardEnabled = process.args[1] ~= "handy", InputBegan = signal(), LastInputTypeChanged = signal() },
+	ContextActionService = { BindAction = function(_, name, fn) tasten[name] = fn end },
 	TweenService = { Create = function() return { Play = function() end, Completed = signal() } end },
 }
 local spiel = { BindToClose = function() end, GetService = function(_, n) return dienste[n] or place:GetService(n) end }
@@ -188,14 +190,18 @@ roblox.implementMethod("RemoteEvent", "FireServer", function(r, ...) sig(r, "OnS
 local fertig = {}
 -- Lune berechnet BasePart.Position nicht aus CFrame, deshalb wird der Zugriff umgeschrieben
 local function ohnePosition(quelle)
-	quelle = string.gsub(quelle, "([%w_]+)%.Position = ([^\n]+)", "%1.CFrame = CFrame.new(%2)")
+	quelle = string.gsub(quelle, "([%w_]+)%.Position = ([^\n]+)", function(ding, wert)
+		-- Oberfläche (UDim2) bleibt, wie sie ist
+		return if string.find(wert, "^UDim2") then `{ding}.UIPOS = {wert}` else `{ding}.CFrame = CFrame.new({wert})`
+	end)
 	for _, name in ERSETZT do
 		quelle = string.gsub(quelle, "%." .. name .. "%f[^%w_]", ".T_" .. name)
 	end
-	return (string.gsub(quelle, "([%w_%)]+)%.Position%f[^%w_]", function(davor)
+	quelle = string.gsub(quelle, "([%w_%)]+)%.Position%f[^%w_]", function(davor)
 		if davor == "CFrame" or davor == "cf" then return nil end
 		return davor .. ".CFrame.Position"
-	end))
+	end)
+	return (string.gsub(quelle, "%.UIPOS", ".Position"))
 end
 local function lade(skript)
 	local pfad = skript:GetFullName()
@@ -275,6 +281,29 @@ pruefe("Spielfigur vollständig", ich.Character:FindFirstChild("Humanoid") ~= ni
 bilder(20)
 local arm = ich.Character:FindFirstChild("ArmL", true)
 pruefe("Animator bewegt die Figur", ich.Character.Koerper.ArmL.T_Transform ~= roblox.CFrame.identity, arm)
+
+---------------------------------------------------------------- Tastenleiste
+local handy = process.args[1] == "handy"
+local oberflaeche = pg:FindFirstChild("Wackelhausen")
+local leiste = oberflaeche:FindFirstChild("Tastenleiste")
+local zahl, fenster = 0, nil
+for _, d in leiste:GetChildren() do
+	if d.ClassName == "TextButton" then zahl += 1 end
+end
+for _, d in oberflaeche:GetChildren() do
+	if d:FindFirstChildOfClass("ScrollingFrame") then fenster = d end
+end
+pruefe("Alle Tasten in der Leiste", zahl == (if handy then 7 else 9), zahl)
+local breite = leiste.Size.X.Offset * leiste:FindFirstChildOfClass("UIScale").Scale
+pruefe("Leiste passt auf den Bildschirm", breite <= (if handy then 740 - 200 else 1280), breite)
+local function taste(name) tasten[name](name, roblox.Enum.UserInputState.Begin) end
+taste("TasteFahrzeuge")
+pruefe("Taste 1 öffnet Fahrzeuge", fenster.Visible == true)
+taste("TasteFahrzeuge")
+pruefe("Taste 1 schließt wieder", fenster.Visible == false)
+sig(leiste:FindFirstChild("Hilfe"), "Activated"):Fire()
+pruefe("Klick auf Hilfe öffnet Hilfe", fenster.Visible == true)
+taste("TasteHilfe")
 
 ---------------------------------------------------------------- Pizza
 drueck("job:pizza")

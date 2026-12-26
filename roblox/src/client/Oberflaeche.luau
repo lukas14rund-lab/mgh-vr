@@ -1,5 +1,6 @@
 --!strict
 -- Alles auf dem Bildschirm: Geld, Auftragskarte, Hinweise, Menüs, Touch-Knöpfe.
+local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -189,7 +190,7 @@ end
 
 local HILFE = {
 	{ "Jobs", "Sprich mit den Leuten mit Knopf über dem Kopf: Pizzabäcker, Müllmann, Bäuerin, Taxichefin und Rennleiter." },
-	{ "Greifen und werfen", "PC: Linksklick oder F greift, Q wirft. Controller: R1 und L1. Handy: Knöpfe unten." },
+	{ "Greifen und werfen", "Linksklick oder F greift, Q wirft. Alle Tasten stehen unten in der Leiste, du kannst sie auch anklicken." },
 	{ "Umfallen", "R, B oder der Knopf. Einfach so, weil es lustig ist." },
 	{ "Fahrzeuge", "Den Roller hast du schon. Ruf ihn über das Fahrzeug-Menü. Mehr gibt es im Autohaus." },
 	{ "Häuser", "Vier Häuser stehen zum Verkauf. Sie bringen jede Minute Miete und werden dein Startpunkt." },
@@ -257,37 +258,119 @@ function Oberflaeche.profil(p: any)
 	fuelle()
 end
 
----------------------------------------------------------------- Menüknöpfe links
-local menue = neu("Frame", {
-	Size = UDim2.fromOffset(56, 236), Position = UDim2.new(0, 16, 0.5, -20), BackgroundTransparency = 1,
-}, gui)
-neu("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, menue)
-for i, m in {
-	{ "🚗", "fahrzeuge" }, { "👕", "kleidung" }, { "🏠", "" }, { "❓", "hilfe" },
-} do
-	knopf(menue, m[1], TINTE, function()
-		if m[2] == "" then
-			Aktion:FireServer("nachhause")
-		elseif offen == m[2] then
+---------------------------------------------------------------- Tastenleiste unten
+local function schalte(name: string): () -> ()
+	return function()
+		if offen == name then
 			schliesse()
 		else
-			Oberflaeche.oeffne(m[2])
+			Oberflaeche.oeffne(name)
 		end
-	end, { Size = UDim2.fromOffset(52, 52), TextSize = 26, LayoutOrder = i })
+	end
+end
+
+local function springe()
+	local figur = Players.LocalPlayer.Character
+	local h = figur and figur:FindFirstChildOfClass("Humanoid")
+	if h then
+		h.Jump = true
+	end
+end
+
+type Taste = {
+	pc: string, controller: string, bild: string, name: string, farbe: Color3,
+	tun: (() -> ())?, code: Enum.KeyCode?, nurTasten: boolean?,
+}
+
+-- Alles, was man drücken kann, in einer Reihe. "code" wird hier gebunden, der Rest in Steuerung.
+-- "nurTasten": auf dem Handy überflüssig, dort gibt es dafür schon eigene Knöpfe.
+local TASTEN: { Taste } = {
+	{ pc = "E", controller = "X", bild = "💬", name = "Benutzen", farbe = GRUEN, nurTasten = true },
+	{ pc = "F", controller = "R1", bild = "✋", name = "Greifen", farbe = BLAU, tun = Steuerung.greifen },
+	{ pc = "Q", controller = "L1", bild = "💨", name = "Werfen", farbe = BLAU, tun = Steuerung.werfen },
+	{ pc = "R", controller = "B", bild = "🤸", name = "Umfallen", farbe = BLAU, tun = Steuerung.umfallen },
+	{ pc = "Leer", controller = "A", bild = "⬆️", name = "Springen", farbe = BLAU, tun = springe, nurTasten = true },
+	{ pc = "1", controller = "", bild = "🚗", name = "Fahrzeuge", farbe = TINTE, tun = schalte("fahrzeuge"), code = Enum.KeyCode.One },
+	{ pc = "2", controller = "", bild = "👕", name = "Kleidung", farbe = TINTE, tun = schalte("kleidung"), code = Enum.KeyCode.Two },
+	{ pc = "3", controller = "", bild = "🏠", name = "Zuhause", farbe = TINTE, tun = function()
+		Aktion:FireServer("nachhause")
+	end, code = Enum.KeyCode.Three },
+	{ pc = "4", controller = "", bild = "❓", name = "Hilfe", farbe = TINTE, tun = schalte("hilfe"), code = Enum.KeyCode.Four },
+}
+
+local function baueLeiste()
+	local touch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+	local BREITE, HOEHE, LUECKE = 72, 64, 6
+	local leiste = neu("Frame", { Name = "Tastenleiste", AnchorPoint = Vector2.new(0.5, 1), BackgroundTransparency = 1 }, gui)
+	neu("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, LUECKE), SortOrder = Enum.SortOrder.LayoutOrder,
+	}, leiste)
+	local kappen: { { feld: TextLabel, taste: Taste } } = {}
+	local anzahl = 0
+	for i, t in TASTEN do
+		if not (touch and t.nurTasten) then
+			anzahl += 1
+			local k = knopf(leiste, "", t.farbe, t.tun or function() end, {
+				Name = t.name, Size = UDim2.fromOffset(BREITE, HOEHE), LayoutOrder = i, BackgroundTransparency = 0.1,
+			})
+			text(k, {
+				Text = t.bild, Size = UDim2.new(1, 0, 0, 34), Position = UDim2.fromOffset(if touch then 0 elseif #t.pc > 2 then 19 else 13, 6), TextSize = 24,
+				TextXAlignment = Enum.TextXAlignment.Center,
+			})
+			text(k, {
+				Text = t.name, Size = UDim2.new(1, 0, 0, 18), Position = UDim2.new(0, 0, 1, -22), TextSize = 13,
+				TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Center,
+			})
+			if not touch then
+				local kappe = text(k, {
+					Name = "Taste", Text = t.pc, Size = UDim2.fromOffset(if #t.pc > 2 then 34 else 24, 24), Position = UDim2.fromOffset(5, 5),
+					TextSize = if #t.pc > 2 then 13 else 15, BackgroundTransparency = 0, BackgroundColor3 = PAPIER, TextXAlignment = Enum.TextXAlignment.Center,
+				})
+				rund(kappe, 6)
+				table.insert(kappen, { feld = kappe, taste = t })
+			end
+		end
+	end
+	local gesamt = anzahl * (BREITE + LUECKE) - LUECKE
+	leiste.Size = UDim2.fromOffset(gesamt, HOEHE)
+
+	-- Auf kleinen Bildschirmen schrumpfen, auf dem Handy dem Sprungknopf ausweichen
+	local skala = neu("UIScale", {}, leiste)
+	local function passeAn()
+		local platz = gui.AbsoluteSize
+		local hochkant = platz.Y > platz.X
+		local rand = if touch and not hochkant then 230 else 20
+		skala.Scale = math.clamp((platz.X - rand) / gesamt, 0.4, 1)
+		leiste.Position = UDim2.new(0.5, 0, 1, if touch and hochkant then -170 else -10)
+	end
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(passeAn)
+	passeAn()
+
+	-- Beschriftung folgt dem Gerät, das gerade benutzt wird
+	UserInputService.LastInputTypeChanged:Connect(function(art)
+		local controller = string.find(art.Name, "Gamepad") ~= nil
+		for _, k in kappen do
+			k.feld.Text = if controller then k.taste.controller else k.taste.pc
+			k.feld.Visible = k.feld.Text ~= ""
+		end
+	end)
+
+	for _, t in TASTEN do
+		local tun = t.tun
+		if t.code and tun then
+			ContextActionService:BindAction("Taste" .. t.name, function(_, zustand)
+				if zustand == Enum.UserInputState.Begin then
+					tun()
+				end
+				return Enum.ContextActionResult.Pass
+			end, false, t.code)
+		end
+	end
 end
 
 function Oberflaeche.starte()
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
-	if UserInputService.TouchEnabled then
-		-- Neben dem Sprungknopf unten rechts
-		for i, k in {
-			{ "✋", Steuerung.greifen, BLAU }, { "💨", Steuerung.werfen, AKZENT }, { "🤸", Steuerung.umfallen, TINTE },
-		} :: { any } do
-			knopf(gui, k[1], k[3], k[2], {
-				Size = UDim2.fromOffset(58, 58), Position = UDim2.new(1, -110 - i * 66, 1, -76), TextSize = 28, BackgroundTransparency = 0.2,
-			})
-		end
-	end
+	baueLeiste()
 	RunService.Heartbeat:Connect(function()
 		if ende then
 			local rest = math.max(0, ende - workspace:GetServerTimeNow())
