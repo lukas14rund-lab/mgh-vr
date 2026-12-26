@@ -1,0 +1,12 @@
+MGH VR - Woher die Sounds kommen
+Alle Dateien wurden geschnitten, gemischt und in der Lautstärke angepasst.
+
+"Oculus Audio Pack 01" by Oculus VR, LLC (https://developers.meta.com/vr/downloads/package/oculus-audio-pack-1/), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Changed: cut, mixed, levelled.
+  boese, boing, fluestern, klo, lachen, ruelps, schrei, sieg, Teile von: geld, glas, monster
+
+CC0 / Public Domain (Freesound, einzelne Aufnahmen aus ESC-50 mit CC0):
+  airhorn und Teile: krissyeliot (125520); hupe: genel (178402); niesen: Electron John (82538); applaus: AlaskaRobotics (221567), snakebarney (138114);
+  polizei: guitarguy1985 (70939); hahn: videog (149189); grillen: Sclolex (210540); donner und explosion: chrscrwfrd18 (156999); glas: avrahamy (141563)
+CC0: Sonic Pi Samples (badum, trommel, herz, bass, explosion)
+CC0: VSCO 2 Community Edition, Versilian Studios (Posaune in traurig, Trompete in airhorn)
+CC0: free-sfx-library / lavender.pet Sammlung (furz, furzlang, Teile von geld, monster), Kenney.nl (explosion)
