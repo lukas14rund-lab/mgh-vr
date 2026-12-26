@@ -326,12 +326,47 @@ do
 	end
 	local tief, hoch = math.huge, -math.huge
 	for _, d in workspace.Stadt:GetDescendants() do
-		if d.Name == "Strasse" or d.Name == "Gehweg" or d.Name == "Grundstueck" or d.Name == "Wiese" then
+		local o = d:IsA("BasePart") and d.CFrame.Position
+		if o and math.max(math.abs(o.X), math.abs(o.Z)) < 176 and (d.Name == "Strasse" or d.Name == "Gehweg" or d.Name == "Grundstueck" or d.Name == "Wiese") then
 			local oben = d.CFrame.Position.Y + (if math.abs(d.CFrame.RightVector.Y) > 0.9 then d.Size.X else d.Size.Y) / 2
 			tief, hoch = math.min(tief, oben), math.max(hoch, oben)
 		end
 	end
-	pruefe("Boden und Straßen sind eben", hoch - tief < 0.2, hoch - tief)
+	pruefe("Innenstadt ist eben", hoch - tief < 0.2, hoch - tief)
+	local steil, hoechste = 0, 0
+	for _, d in workspace.Stadt.Ueberland:GetChildren() do
+		if d.Name == "Strasse" then
+			steil = math.max(steil, math.abs(d.CFrame.LookVector.Y))
+			hoechste = math.max(hoechste, d.CFrame.Position.Y)
+		end
+	end
+	-- Wo sich zwei Straßen überdecken, darf keine Kante stehen
+	local kante, stuecke = 0, {}
+	for _, d in workspace.Stadt.Ueberland:GetChildren() do
+		if d.Name == "Strasse" then table.insert(stuecke, { cf = d.CFrame, g = d.Size, p = d.CFrame.Position }) end
+	end
+	for _, a in stuecke do
+		local ende = (a.cf * roblox.CFrame.new(0, a.g.Y / 2, a.g.Z / 2)).Position
+		for _, b in stuecke do
+			if a ~= b and (a.p - b.p).Magnitude < 40 then
+				local q = (b.cf:Inverse() * roblox.CFrame.new(ende)).Position
+				if math.abs(q.X) < b.g.X / 2 and math.abs(q.Z) < b.g.Z / 2 then kante = math.max(kante, math.abs(q.Y - b.g.Y / 2)) end
+			end
+		end
+	end
+	-- Hügel dürfen weder Strand noch Meer zudecken
+	local ueber = 0
+	for _, d in workspace.Stadt.Gelaende:GetChildren() do
+		local o, land = d.CFrame.Position, false
+		for _, w in workspace.Stadt.Insel:GetChildren() do
+			if w.Name == "Wiese" and (V.new(o.X, 0, o.Z) - V.new(w.CFrame.Position.X, 0, w.CFrame.Position.Z)).Magnitude < w.Size.Y / 2 then land = true end
+		end
+		if not land then ueber += 1 end
+	end
+	pruefe("Hügel liegen nur auf der Wiese", ueber == 0, ueber)
+	pruefe("Kreuzungen haben keine Kanten", kante < 0.45, kante)
+	pruefe("Straßen gehen über Hügel", hoechste > 10, hoechste)
+	pruefe("Keine Straße ist zu steil", steil < 0.22, steil)
 	-- Unter jeder Straße und jedem Haus muss Wiese sein, kein Strand oder Wasser
 	local wiesen, luft = {}, 0
 	for _, d in workspace.Stadt.Insel:GetChildren() do

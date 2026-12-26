@@ -9,6 +9,9 @@ local Netz = require(script.Parent.Netz)
 local Fuhrpark = {}
 Fuhrpark.umwerfen = nil :: ((Player, Vector3?) -> ())?
 
+-- Darauf darf ein Fahrzeug immer stehen
+local BODEN: { [string]: boolean } = { Huegel = true, Strasse = true, Kurve = true, Wiese = true, Gehweg = true, Grundstueck = true }
+
 local ordner = Instance.new("Folder")
 ordner.Name = "Fahrzeuge"
 ordner.Parent = workspace
@@ -81,7 +84,15 @@ function Fuhrpark.rufe(spieler: Player, id: string)
 	local mitte = wurzel.Position + flach * (groesse.X / 2 + 4)
 	local radius = modell:GetAttribute("Radius") :: number
 	-- Quer vor den Spieler stellen
-	local hoehe = wurzel.Position.Y - 2.5 + radius * 2 + 1.2
+	-- Boden an der Stelle suchen, damit es auch am Hang passt
+	local suche = RaycastParams.new()
+	suche.FilterType = Enum.RaycastFilterType.Exclude
+	suche.FilterDescendantsInstances = if wagen[spieler] then { spieler.Character :: Instance, wagen[spieler] } else { spieler.Character :: Instance }
+	suche.RespectCanCollide = true
+	local oben = Vector3.new(mitte.X, wurzel.Position.Y + 6, mitte.Z)
+	local boden = workspace:Raycast(oben, Vector3.new(0, -30, 0), suche)
+	local bodenY = if boden then boden.Position.Y else wurzel.Position.Y - 2.5
+	local hoehe = bodenY + radius * 2 + 1.6
 	local ziel = CFrame.lookAlong(Vector3.new(mitte.X, hoehe, mitte.Z), flach:Cross(Vector3.yAxis))
 
 	local filter = OverlapParams.new()
@@ -92,7 +103,7 @@ function Fuhrpark.rufe(spieler: Player, id: string)
 	end
 	filter.FilterDescendantsInstances = ausser
 	for _, p in workspace:GetPartBoundsInBox(ziel * CFrame.new(0, 1.5, 0), groesse + Vector3.new(0, 1, 0), filter) do
-		if p.CanCollide then
+		if p.CanCollide and not BODEN[p.Name] then
 			modell:Destroy()
 			Netz.sage(spieler, "Hier ist kein Platz für dein Fahrzeug.", "fehler")
 			return

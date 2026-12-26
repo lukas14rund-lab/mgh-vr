@@ -19,6 +19,105 @@ type Kreis = { x: number, z: number, r: number, gruppe: string }
 local belegt: { Kreis } = {}
 local aufKarte = true -- lose Bäume in der Landschaft fehlen auf der Karte, sonst wird sie zu voll
 
+---------------------------------------------------------------- Landschaft
+-- Die Insel ist eine Vereinigung runder Flächen: daraus ergeben sich Buchten und Halbinseln.
+local LAND = {
+	{ 0, 0, 1000 }, { -820, -620, 480 }, { 200, -980, 380 }, { 900, -560, 430 }, { 1000, 150, 330 }, { 640, 620, 430 },
+	{ -720, 560, 420 }, { -1000, 0, 300 }, { -1420, 745, 110 },
+	{ -320, -880, 150 }, { -200, -930, 150 }, { 480, -900, 150 },
+}
+
+-- Hier bleibt es eben: x, z, Radius. Drumherum steigt das Gelände langsam an.
+local EBEN = {
+	{ 0, 0, 310 }, { -820, -620, 180 }, { 250, -900, 170 }, { 900, -560, 200 }, { 820, 60, 165 }, { 640, 620, 155 }, { -650, 560, 165 },
+}
+local UEBERGANG = 240
+-- Gebiete werden erst flach gebaut und dann verschoben; nur wer direkt an seinem Platz baut, braucht die Höhe
+local mitGelaende = false
+
+local function sanft(t: number): number
+	t = math.clamp(t, 0, 1)
+	return t * t * (3 - 2 * t)
+end
+
+-- Kreuzungen außerhalb der Stadt: dort liegt das Gelände waagerecht, damit die Straßen ohne Kante zusammentreffen
+local KREUZUNGEN = {
+	{ -40, -450 }, { -480, -480 }, { 480, -400 }, { 450, -40 }, { 60, 430 }, { -450, 50 }, { 380, 470 }, { -420, 500 }, { -700, -30 },
+	{ 0, 700 }, { 420, 780 }, { -480, 810 }, { 650, -820 }, { -560, -860 }, { 1010, -230 }, { -80, -1080 }, { -1120, 0 }, { -1000, 480 },
+}
+
+-- Höhe der Hügel ohne Kreuzungen (nie unter 0) und wie hoch es an dieser Stelle höchstens sein darf
+local function huegelhoehe(x: number, z: number): (number, number)
+	local tiefe = 0 -- Abstand zur Küste
+	for _, l in LAND do
+		tiefe = math.max(tiefe, l[3] - math.sqrt((x - l[1]) ^ 2 + (z - l[2]) ^ 2))
+	end
+	local anteil = sanft((tiefe - 95) / UEBERGANG)
+	for _, e in EBEN do
+		if anteil == 0 then
+			return 0, 0
+		end
+		anteil *= sanft((math.sqrt((x - e[1]) ^ 2 + (z - e[2]) ^ 2) - e[3]) / UEBERGANG)
+	end
+	local welle = 0.5 + 0.25 * (math.sin(x * 0.0095 + z * 0.0035 + 1.3) + math.sin(z * 0.0105 - x * 0.004 + 0.4))
+	return anteil * 31 * welle, anteil * 31
+end
+
+-- Eine Kreuzung liegt nur so hoch, wie es rundherum überall erlaubt ist, sonst wäre sie schief
+local kreuzungshoehe: { number } = {}
+for i, k in KREUZUNGEN do
+	local hier = huegelhoehe(k[1], k[2])
+	for ring = 45, 90, 45 do
+		for w = 0, 11 do
+			local _, grenze = huegelhoehe(k[1] + ring * math.cos(w * math.pi / 6), k[2] + ring * math.sin(w * math.pi / 6))
+			hier = math.min(hier, grenze)
+		end
+	end
+	kreuzungshoehe[i] = hier
+end
+
+local function wunschhoehe(x: number, z: number): number
+	local h, grenze = huegelhoehe(x, z)
+	for i, k in KREUZUNGEN do
+		local d = math.sqrt((x - k[1]) ^ 2 + (z - k[2]) ^ 2)
+		if d < 260 then
+			local hier = kreuzungshoehe[i]
+			h = hier + (h - hier) * sanft((d - 70) / 190)
+		end
+	end
+	-- Nie über die Grenze: So bleiben Strand und Gebiete frei
+	return math.min(h, grenze)
+end
+
+-- Der Boden besteht aus Dreiecken auf einem Gitter. Alles richtet sich nach genau diesen
+-- Dreiecken, damit nichts schwebt oder im Boden steckt.
+local FELD = 60
+local ecken: { [number]: number } = {}
+local function ecke(i: number, k: number): number
+	local nr = (i + 500) * 1000 + k + 500
+	local h = ecken[nr]
+	if not h then
+		h = wunschhoehe(i * FELD, k * FELD)
+		ecken[nr] = h
+	end
+	return h
+end
+
+local function hoehe(x: number, z: number): number
+	if not mitGelaende then
+		return 0
+	end
+	local i, k = math.floor(x / FELD), math.floor(z / FELD)
+	local u, v = x / FELD - i, z / FELD - k
+	local a, d = ecke(i, k), ecke(i + 1, k + 1)
+	if u > v then
+		local b = ecke(i + 1, k)
+		return a + (b - a) * u + (d - b) * v
+	end
+	local c = ecke(i, k + 1)
+	return a + (c - a) * v + (d - c) * u
+end
+
 local ordner: Instance -- aktueller Ordner, in den gebaut wird
 
 local function teil(name: string, groesse: Vector3, cf: CFrame, farbe: Color3, material: Enum.Material?, klasse: string?): any
@@ -109,16 +208,17 @@ local TANNE = { rgb(42, 84, 56), rgb(50, 94, 60), rgb(38, 76, 50) }
 local function baum(x: number, z: number, groesse: number?, art: string?)
 	local g = groesse or 1
 	-- Aussehen hängt nur vom Ort ab: jeder Baum anders, aber bei jedem Bau gleich
+	local y = hoehe(x, z)
 	local wurf = math.floor(math.abs(x * 7 + z * 13)) % 97
 	table.insert(belegt, { x = x, z = z, r = 4, gruppe = ordner.Name })
 	if art == "tanne" then
-		saeule("Stamm", 5 * g, 1.5 * g, Vector3.new(x, 2.5 * g, z), rgb(92, 66, 46), M.Wood)
+		saeule("Stamm", 5 * g, 1.5 * g, Vector3.new(x, y + 2.5 * g, z), rgb(92, 66, 46), M.Wood)
 		-- Viele dünne Lagen, abwechselnd breiter und schmaler: ergibt Zweige statt Stufen
 		for i = 0, 11 do
 			local breite = (10.2 - i * 0.84) * (if i % 2 == 0 then 1 else 0.8) * g
 			local k = saeule(if i == 0 and aufKarte then "Krone" else "Laub", 1.15 * g, breite, Vector3.zero, TANNE[(wurf + i * 2) % 3 + 1], M.LeafyGrass)
 			-- Jede Lage leicht schief
-			k.CFrame = CFrame.new(x, (3.6 + i * 1.12) * g, z) * CFrame.Angles(math.sin(i * 2 + wurf) * 0.09, 0, math.cos(i * 3 + wurf) * 0.09) * AUFRECHT
+			k.CFrame = CFrame.new(x, y + (3.6 + i * 1.12) * g, z) * CFrame.Angles(math.sin(i * 2 + wurf) * 0.09, 0, math.cos(i * 3 + wurf) * 0.09) * AUFRECHT
 			k.CanCollide = false
 			k.CastShadow = i % 3 == 0
 		end
@@ -126,9 +226,9 @@ local function baum(x: number, z: number, groesse: number?, art: string?)
 	end
 	local birke = wurf % 5 == 0
 	local rinde = if birke then rgb(222, 218, 205) else rgb(98, 72, 50)
-	local dreh = CFrame.new(x, 0, z) * CFrame.Angles(0, wurf, 0)
-	saeule("Stamm", 6 * g, 1.7 * g, Vector3.new(x, 3 * g, z), rinde, M.Wood)
-	saeule("Stamm", 6 * g, 1.2 * g, Vector3.new(x, 8 * g, z), rinde, M.Wood)
+	local dreh = CFrame.new(x, y, z) * CFrame.Angles(0, wurf, 0)
+	saeule("Stamm", 6 * g, 1.7 * g, Vector3.new(x, y + 2.6 * g, z), rinde, M.Wood)
+	saeule("Stamm", 6 * g, 1.2 * g, Vector3.new(x, y + 8 * g, z), rinde, M.Wood)
 	for _, seite in { -1, 1 } do
 		local ast = saeule("Ast", 5.5 * g, 0.6 * g, Vector3.zero, rinde, M.Wood)
 		ast.CFrame = dreh * CFrame.new(seite * 1.6 * g, 7.6 * g, 0) * CFrame.Angles(0, 0, -seite * 0.8) * AUFRECHT
@@ -154,8 +254,9 @@ local function palme(x: number, y: number, z: number)
 end
 
 local function lampe(x: number, z: number)
-	saeule("Mast", 13, 0.6, Vector3.new(x, 6.5, z), rgb(60, 65, 75), M.Metal)
-	local k = kugel("Lampe", 2, Vector3.new(x, 13.5, z), rgb(255, 240, 190))
+	local y = hoehe(x, z)
+	saeule("Mast", 14, 0.6, Vector3.new(x, y + 6, z), rgb(60, 65, 75), M.Metal)
+	local k = kugel("Lampe", 2, Vector3.new(x, y + 13.5, z), rgb(255, 240, 190))
 	local licht = Instance.new("PointLight")
 	licht.Range = 32
 	licht.Brightness = 1.2
@@ -181,14 +282,26 @@ type HausOpt = {
 
 -- offen = begehbar mit Türöffnung; sonst massiver Klotz mit aufgesetzter Tür
 local function haus(x: number, z: number, drehung: number, o: HausOpt): CFrame
-	local basis = CFrame.new(x, 0.5, z) * CFrame.Angles(0, math.rad(drehung), 0)
 	local b, t, h = o.b, o.t, o.h
+	local dreh = CFrame.Angles(0, math.rad(drehung), 0)
+	local vorn = dreh * Vector3.new(0, 0, -t / 2 - 2)
+	-- Am Hang richtet sich das Haus nach Mitte und Haustür, je nachdem was höher liegt
+	local grund = math.max(hoehe(x, z), hoehe(x + vorn.X, z + vorn.Z))
+	local basis = CFrame.new(x, 0.5 + grund, z) * dreh
+	-- Wie viel der Boden an einer Stelle neben dem Haus tiefer oder höher liegt
+	local function dy(px: number, pz: number): number
+		local q = dreh * Vector3.new(px, 0, pz)
+		return hoehe(x + q.X, z + q.Z) - grund
+	end
 	local function w(name: string, gr: Vector3, px: number, py: number, pz: number, farbe: Color3, material: Enum.Material?): any
 		return teil(name, gr, basis * CFrame.new(px, py, pz), farbe, material)
 	end
 	table.insert(belegt, { x = x, z = z, r = math.sqrt(b * b + t * t) / 2, gruppe = ordner.Name })
 	local stoff = o.stoff or M.Plaster
 	w("Sockel", Vector3.new(b + 0.8, 1.3, t + 0.8), 0, -0.2, 0, rgb(140, 135, 128), M.Cobblestone)
+	if grund > 0 then
+		w("Fundament", Vector3.new(b + 0.6, 6, t + 0.6), 0, -3.6, 0, rgb(125, 120, 114), M.Cobblestone)
+	end
 	w("Stufe", Vector3.new(8, 0.5, 2), 0, -0.2, -t / 2 - 1.2, BETON, M.Concrete)
 	if o.offen then
 		w("Boden", Vector3.new(b - 2, 0.2, t - 2), 0, 0.2, 0, HOLZ, M.WoodPlanks)
@@ -262,13 +375,13 @@ local function haus(x: number, z: number, drehung: number, o: HausOpt): CFrame
 		w("Schornsteinkopf", Vector3.new(2.5, 0.5, 2.5), b / 4, h + dh + 2.7, t / 6, BETON, M.Concrete)
 	end
 	if o.garten then
-		w("Pfad", Vector3.new(4, 0.2, 9), 0, -0.42, -t / 2 - 6, rgb(190, 180, 165), M.Cobblestone)
+		w("Pfad", Vector3.new(4, 0.2, 9), 0, -0.36 + dy(0, -t / 2 - 6), -t / 2 - 6, rgb(190, 180, 165), M.Cobblestone)
 		for _, s in { -1, 1 } do
-			local hecke = w("Hecke", Vector3.new(b / 2 - 4, 2.4, 1.6), s * (b / 4 + 1), 0.8, -t / 2 - 9.5, rgb(62, 104, 52), M.LeafyGrass)
+			local hecke = w("Hecke", Vector3.new(b / 2 - 4, 2.4, 1.6), s * (b / 4 + 1), 0.6 + dy(s * (b / 4 + 1), -t / 2 - 9.5), -t / 2 - 9.5, rgb(62, 104, 52), M.LeafyGrass)
 			hecke.CanCollide = true
 		end
-		w("Briefkasten", Vector3.new(0.4, 3, 0.4), 3.2, 1, -t / 2 - 9.5, rgb(90, 70, 55), M.Wood)
-		w("Briefkasten", Vector3.new(1, 0.9, 1.5), 3.2, 2.8, -t / 2 - 9.5, o.dach, M.Metal)
+		w("Briefkasten", Vector3.new(0.4, 3, 0.4), 3.2, 1 + dy(3.2, -t / 2 - 9.5), -t / 2 - 9.5, rgb(90, 70, 55), M.Wood)
+		w("Briefkasten", Vector3.new(1, 0.9, 1.5), 3.2, 2.8 + dy(3.2, -t / 2 - 9.5), -t / 2 - 9.5, o.dach, M.Metal)
 	end
 	if o.titel then
 		schild(o.titel, Vector3.new(math.min(b - 2, 24), 4, 0.6), basis * CFrame.new(0, h - 2.2, -t / 2 - 0.5), o.dach)
@@ -318,14 +431,6 @@ local function gegenstand(name: string, groesse: Vector3, pos: Vector3, farbe: C
 	return p
 end
 
----------------------------------------------------------------- Landschaft
--- Die Insel ist eine Vereinigung runder Flächen: daraus ergeben sich Buchten und Halbinseln.
-local LAND = {
-	{ 0, 0, 1000 }, { -820, -620, 480 }, { 200, -980, 380 }, { 900, -560, 430 }, { 1000, 150, 330 }, { 640, 620, 430 },
-	{ -720, 560, 420 }, { -1000, 0, 300 }, { -1420, 745, 110 },
-	{ -320, -880, 150 }, { -200, -930, 150 }, { 480, -900, 150 },
-}
-
 local function anLand(x: number, z: number, rand: number): boolean
 	for _, l in LAND do
 		if math.sqrt((x - l[1]) ^ 2 + (z - l[2]) ^ 2) < l[3] - rand then
@@ -340,8 +445,72 @@ local function blick(ort: Vector3, ziel: Vector3): CFrame
 	return CFrame.new(ort) * CFrame.Angles(0, math.atan2(ort.X - ziel.X, ort.Z - ziel.Z), 0)
 end
 
-type Abschnitt = { a: Vector3, b: Vector3, weg: string }
+local function ausAchsen(o: Vector3, x: Vector3, y: Vector3, z: Vector3): CFrame
+	return CFrame.new(o.X, o.Y, o.Z, x.X, y.X, z.X, x.Y, y.Y, z.Y, x.Z, y.Z, z.Z)
+end
+
+-- Lage der Fahrbahn-Oberfläche von a nach b (Höhen stehen schon in a und b), quer geneigt wie der Hang
+local function fahrbahnLage(a: Vector3, b: Vector3, breite: number): CFrame
+	local flach = Vector3.new(b.X - a.X, 0, b.Z - a.Z).Unit
+	local quer = Vector3.new(-flach.Z, 0, flach.X) * breite / 2
+	local m = (a + b) / 2
+	local r, l = m + quer, m - quer
+	local vor = (b - a).Unit
+	local rechts = (r - l + Vector3.new(0, hoehe(r.X, r.Z) - hoehe(l.X, l.Z), 0)).Unit
+	local auf = rechts:Cross(vor).Unit
+	return ausAchsen(m, vor:Cross(auf).Unit, auf, -vor)
+end
+
+type Abschnitt = { a: Vector3, b: Vector3, weg: string, oben: CFrame, breite: number }
 local abschnitte: { Abschnitt } = {}
+
+-- Oberfläche einer schon gebauten Straße an dieser Stelle, falls dort eine liegt
+local function vorhandeneStrasse(x: number, z: number): number?
+	local best: number? = nil
+	for _, s in abschnitte do
+		local n = s.oben.UpVector
+		local o = s.oben.Position
+		local y = o.Y - (n.X * (x - o.X) + n.Z * (z - o.Z)) / n.Y
+		local q = s.oben:PointToObjectSpace(Vector3.new(x, y, z))
+		if math.abs(q.X) <= s.breite / 2 and math.abs(q.Z) <= (s.b - s.a).Magnitude / 2 + 0.5 then
+			best = math.max(best or y, y)
+		end
+	end
+	return best
+end
+
+-- Hebt die Punkte einer Straße so weit an, dass nirgends Gras durch den Asphalt schaut
+local function straessenhoehen(kurve: { Vector3 }, breite: number): { Vector3 }
+	local oben: { Vector3 } = {}
+	for i, p in kurve do
+		-- An Kreuzungen auf gleicher Höhe anschließen
+		oben[i] = Vector3.new(p.X, math.max(hoehe(p.X, p.Z) + 0.05, vorhandeneStrasse(p.X, p.Z) or 0), p.Z)
+	end
+	for _ = 1, 6 do
+		local plus: { number } = {}
+		for i = 1, #oben - 1 do
+			local a, b = oben[i], oben[i + 1]
+			local lage = fahrbahnLage(a, b, breite)
+			local fehlt = 0
+			for u = -0.5, 0.5, 0.25 do
+				for v = -0.5, 0.5, 0.125 do
+					local q = lage * Vector3.new(u * breite, 0, v * (b - a).Magnitude)
+					local h = hoehe(q.X, q.Z)
+					if h > 0.05 then
+						fehlt = math.max(fehlt, h + 0.12 - q.Y)
+					end
+				end
+			end
+			plus[i] = math.max(plus[i] or 0, fehlt)
+			plus[i + 1] = math.max(plus[i + 1] or 0, fehlt)
+		end
+		for i, d in plus do
+			oben[i] += Vector3.new(0, d, 0)
+		end
+	end
+	return oben
+end
+
 local wege: { [string]: { Vector3 } } = {}
 
 -- Abstand zur nächsten Straße; "ohne" lässt eine Straße aus
@@ -375,13 +544,36 @@ local function strasse(name: string, punkte: { { number } }, breite: number, run
 	end
 	table.insert(kurve, if rundweg then p(1) else p(n))
 	wege[name] = kurve
+	local oben = straessenhoehen(kurve, breite)
 	for i = 1, #kurve - 1 do
-		local a, b = kurve[i], kurve[i + 1]
-		table.insert(abschnitte, { a = a, b = b, weg = name })
+		table.insert(abschnitte, { a = kurve[i], b = kurve[i + 1], weg = name, oben = fahrbahnLage(oben[i], oben[i + 1], breite), breite = breite })
+	end
+	for i = 1, #kurve - 1 do
+		local a, b = oben[i], oben[i + 1]
 		-- Winzige Höhenunterschiede, damit überlappende Stücke nicht flimmern
-		local mitte = (a + b) / 2 + Vector3.new(0, -0.15 + (i % 2) * 0.008, 0)
-		teil("Strasse", Vector3.new(breite, 0.4, (b - a).Magnitude + 0.5), blick(mitte, b), ASPHALT, M.Asphalt)
-		saeule("Kurve", 0.4, breite, a + Vector3.new(0, -0.157, 0), ASPHALT, M.Asphalt)
+		local lage = fahrbahnLage(a, b, breite)
+		local dicke = if hoehe((a.X + b.X) / 2, (a.Z + b.Z) / 2) > 0.1 then 3 else 0.4
+		local laenge = (b - a).Magnitude
+		teil("Strasse", Vector3.new(breite, dicke, laenge * 1.02 + 0.5), lage * CFrame.new(0, -dicke / 2 + (i % 2) * 0.008, 0), ASPHALT, M.Asphalt)
+		-- Runde Scheibe schließt die Lücke in der Kurve
+		local naht = fahrbahnLage(a - (b - a).Unit * 3, a + (b - a).Unit * 3, breite)
+		local k = saeule("Kurve", dicke, breite, Vector3.zero, ASPHALT, M.Asphalt)
+		-- Auf Kuppen so tief setzen, dass die Scheibe nirgends über die Fahrbahn ragt
+		local tiefer = 0
+		for _, s in abschnitte do
+			local oben2 = s.oben:Inverse() * naht
+			if oben2.Position.Magnitude < breite + 30 then
+				for w = 0, 23 do
+					for _, f in { 0.5, 1 } do
+						local q = oben2 * Vector3.new(math.cos(w * math.pi / 12) * f * breite / 2, 0, math.sin(w * math.pi / 12) * f * breite / 2)
+						if math.abs(q.X) <= s.breite / 2 and math.abs(q.Z) <= (s.b - s.a).Magnitude / 2 then
+							tiefer = math.max(tiefer, q.Y)
+						end
+					end
+				end
+			end
+		end
+		k.CFrame = naht * CFrame.new(0, -dicke / 2 - 0.007 - tiefer, 0) * AUFRECHT
 	end
 end
 
@@ -399,6 +591,7 @@ local function amWeg(name: string, anteil: number, seite: number): CFrame
 			local dir = ab.Unit
 			local quer = Vector3.new(-dir.Z, 0, dir.X)
 			local ort = kurve[i] + dir * math.min(rest, ab.Magnitude) + quer * seite
+			ort += Vector3.new(0, hoehe(ort.X, ort.Z), 0)
 			return blick(ort, ort - quer * (if seite < 0 then -1 else 1))
 		end
 		rest -= ab.Magnitude
@@ -447,6 +640,7 @@ function Welt.baue(): Folder
 	entenNr = 0
 	table.clear(belegt)
 	table.clear(abschnitte)
+	mitGelaende = false
 	table.clear(wege)
 	saat = 20261
 	aufKarte = true
@@ -531,6 +725,58 @@ function Welt.baue(): Folder
 		end
 	end
 
+	mitGelaende = true
+	-- Hügel aus Dreiecken, die lückenlos aneinanderstoßen
+	gruppe("Gelaende")
+	local function keil(spitze: Vector3, fuss: Vector3, ende: Vector3, farbe: Color3)
+		-- Rechtwinkliges Dreieck: rechter Winkel bei "fuss"
+		local hoch, tief = spitze - fuss, fuss - ende
+		if hoch.Magnitude < 0.05 or tief.Magnitude < 0.05 then
+			return
+		end
+		local y, z = hoch.Unit, tief.Unit
+		local x = y:Cross(z)
+		local p = Instance.new("WedgePart")
+		p.Name = "Huegel"
+		p.Size = Vector3.new(6, hoch.Magnitude, tief.Magnitude)
+		-- Die Dicke geht immer nach unten
+		p.CFrame = ausAchsen((spitze + ende) / 2 - x * (if x.Y > 0 then 3 else -3), x, y, z)
+		p.Anchored = true
+		p.CastShadow = false
+		p.Color = farbe
+		p.Material = M.LeafyGrass
+		p.TopSurface = Enum.SurfaceType.Smooth
+		p.BottomSurface = Enum.SurfaceType.Smooth
+		p.Parent = ordner
+	end
+	local function dreieck(a: Vector3, b: Vector3, c: Vector3)
+		local h = math.max(a.Y, b.Y, c.Y)
+		if h < 0.1 then
+			return -- hier reicht die flache Wiese
+		end
+		-- Längste Seite nach unten drehen, dann in zwei rechtwinklige Dreiecke teilen
+		local ab, bc, ca = (b - a).Magnitude, (c - b).Magnitude, (a - c).Magnitude
+		if bc >= ab and bc >= ca then
+			a, b, c = b, c, a
+		elseif ca >= ab and ca >= bc then
+			a, b, c = c, a, b
+		end
+		local seite = (b - a).Unit
+		local fuss = a + seite * (c - a):Dot(seite)
+		local farbe = GRAS:Lerp(rgb(140, 170, 92), (a.Y + b.Y + c.Y) / 135)
+		keil(c, fuss, a, farbe)
+		keil(c, fuss, b, farbe)
+	end
+	for i = -25, 25 do
+		for k = -25, 25 do
+			local function e(di: number, dk: number): Vector3
+				return Vector3.new((i + di) * FELD, ecke(i + di, k + dk), (k + dk) * FELD)
+			end
+			dreieck(e(0, 0), e(1, 0), e(1, 1))
+			dreieck(e(0, 0), e(0, 1), e(1, 1))
+		end
+	end
+	gruppe("Ueberland")
 	-- Überlandstraßen: ein großer und ein kleiner Rundweg, verbunden durch acht geschwungene Strecken
 	strasse("Ring", {
 		{ 0, 700 }, { 300, 760 }, { 420, 780 }, { 640, 800 }, { 900, 660 }, { 960, 360 }, { 1070, 60 }, { 1010, -230 }, { 1130, -430 },
@@ -552,10 +798,14 @@ function Welt.baue(): Folder
 	strasse("Nordwest", { { -160, -172 }, { -330, -300 }, { -480, -480 }, { -570, -680 }, { -560, -860 } }, 22)
 	strasse("Strandweg", { { 0, 700 }, { 30, 800 }, { -10, 880 }, { 5, 945 } }, 18)
 	strasse("Inselweg", { { -1000, 480 }, { -1070, 610 }, { -1110, 664 } }, 16)
+	-- Umweg für Entdecker: in Serpentinen durch die Hügel
+	strasse("Huegelweg", {
+		{ -700, -30 }, { -630, -130 }, { -770, -200 }, { -640, -290 }, { -740, -370 }, { -600, -420 }, { -480, -480 },
+	}, 20)
 	for _, s in abschnitte do
 		local m = (s.a + s.b) / 2
 		if strassenAbstand(m.X, m.Z, s.weg) > 26 then
-			local l = teil("Linie", Vector3.new(0.7, 0.1, 11), blick(m + Vector3.new(0, 0.03, 0), s.b), rgb(225, 225, 220))
+			local l = teil("Linie", Vector3.new(0.7, 0.1, 11), s.oben * CFrame.new(0, -0.01, 0), rgb(225, 225, 220))
 			l.CanCollide = false
 			l.CastShadow = false
 		end
@@ -568,6 +818,8 @@ function Welt.baue(): Folder
 			end
 		end
 	end
+
+	mitGelaende = false
 
 	---------------------------------------------------------------- Park (Nordwest)
 	gruppe("Park")
@@ -1010,6 +1262,7 @@ function Welt.baue(): Folder
 
 	---------------------------------------------------------------- Siedlungen entlang der Straßen
 	gruppe("Siedlungen")
+	mitGelaende = true
 	-- Diese Plätze bleiben frei: x, z, Radius
 	for _, platz in {
 		{ -820, -620, 165 }, { -920, -495, 58 }, { 250, -900, 160 }, { 900, -560, 190 }, { 820, 60, 150 }, { 640, 620, 135 }, { -650, 560, 150 },
@@ -1051,19 +1304,6 @@ function Welt.baue(): Folder
 		punkt("Rallyepunkt", amWeg("Ring", i / 20, 0).Position + Vector3.new(0, 3, 0)):SetAttribute("Nr", i)
 	end
 
-	-- Sanfte Hügel: große Kugeln, von denen nur die Kuppe herausschaut
-	for _, h in {
-		{ -640, 230, 62, 13 }, { 640, 260, 70, 15 }, { -250, 640, 58, 11 }, { 200, 620, 52, 10 }, { -700, -250, 75, 17 }, { 340, -640, 60, 12 },
-		{ -190, -720, 66, 14 }, { 720, -300, 60, 12 }, { -330, -380, 0, 0 }, { 1150, 200, 60, 12 }, { -1000, 130, 46, 9 }, { 250, 900, 0, 0 },
-	} do
-		local breite, hoch = h[3], h[4]
-		if breite > 0 and strassenAbstand(h[1], h[2]) > breite + 14 then
-			local radius = (breite ^ 2 + hoch ^ 2) / (2 * hoch)
-			kugel("Huegel", radius * 2, Vector3.new(h[1], hoch - radius, h[2]), rgb(104, 154, 78), M.LeafyGrass)
-			table.insert(belegt, { x = h[1], z = h[2], r = breite - 8, gruppe = "" })
-		end
-	end
-
 	local nummer = 0
 	local function siedle(cf: CFrame)
 		nummer += 1
@@ -1080,7 +1320,7 @@ function Welt.baue(): Folder
 			stoff = if farbe == 2 then M.Brick elseif n % 7 == 0 then M.WoodPlanks else M.Plaster, garten = true, kunde = true,
 		})
 	end
-	for _, w in { { "Mitte", 64 }, { "Nord", 84 }, { "Ost", 84 }, { "Sued", 56 }, { "West", 84 }, { "Nordost", 90 }, { "Suedost", 72 }, { "Suedwest", 72 }, { "Nordwest", 90 }, { "Ring", 170 } } :: { any } do
+	for _, w in { { "Mitte", 64 }, { "Nord", 84 }, { "Ost", 84 }, { "Sued", 56 }, { "West", 84 }, { "Nordost", 90 }, { "Suedost", 72 }, { "Suedwest", 72 }, { "Nordwest", 90 }, { "Ring", 170 }, { "Huegelweg", 110 } } :: { any } do
 		local kurve = wege[w[1]]
 		local laenge = 0
 		for i = 1, #kurve - 1 do
@@ -1134,6 +1374,7 @@ function Welt.baue(): Folder
 	end
 	aufKarte = true
 
+	mitGelaende = false
 	-- Stadt und Vorstadt wurden für 0,4 höhere Grundstücke geplant: als Ganzes auf Straßenhöhe absenken
 	for _, name in { "Park", "Geschaefte", "Wohnviertel", "Sportplatz", "Muellhof", "Vorstadt", "Taxistand" } do
 		for _, d in (stadt:FindFirstChild(name) :: Instance):GetDescendants() do
