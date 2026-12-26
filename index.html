@@ -30,10 +30,10 @@ button.b{background:#2a211c;color:#f3e4c4}button:disabled{background:#4a3a36;col
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.158.0/examples/jsm/"}}</script>
 <script>addEventListener('error',()=>{document.getElementById('info').textContent||0;if(!window.bereit)document.getElementById('info').textContent='Das Spiel konnte nicht geladen werden. Bitte lade die Seite neu.'},true)</script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js" integrity="sha384-nlUQ8ZqCbvStErob+biJNzSgltf6urV3VGqhfIfzhmg9RXmpeRm76ELw0pYnKlTR" crossorigin="anonymous"></script>
-<script src="web.js?v=49"></script>
+<script src="web.js?v=50"></script>
 <script>/* Als App gestartet: gleich in VR */navigator.xr?.addEventListener?.('sessiongranted',()=>{const t=setInterval(()=>{const b=document.getElementById('vr');if(!b.disabled){clearInterval(t);b.click()}},100)})</script>
 <script>/* Gibt es eine neuere Version, lädt sich die Seite einmal selbst neu */
-const VERSION='49';document.getElementById('version').textContent='Version '+VERSION;
+const VERSION='50';document.getElementById('version').textContent='Version '+VERSION;
 fetch('index.html?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const n=(/const VERSION='(\d+)'/.exec(t)||[])[1];let alt;try{alt=sessionStorage.getItem('mghV')}catch{return}if(n&&+n>+VERSION&&alt!==n){sessionStorage.setItem('mghV',n);location.reload()}}).catch(()=>{})</script>
-<script type="module" src="spiel.js?v=49"></script>
+<script type="module" src="spiel.js?v=50"></script>
 </body></html>
