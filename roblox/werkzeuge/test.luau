@@ -327,11 +327,26 @@ do
 	local tief, hoch = math.huge, -math.huge
 	for _, d in workspace.Stadt:GetDescendants() do
 		if d.Name == "Strasse" or d.Name == "Gehweg" or d.Name == "Grundstueck" or d.Name == "Wiese" then
-			local oben = d.CFrame.Position.Y + d.Size.Y / 2
+			local oben = d.CFrame.Position.Y + (if math.abs(d.CFrame.RightVector.Y) > 0.9 then d.Size.X else d.Size.Y) / 2
 			tief, hoch = math.min(tief, oben), math.max(hoch, oben)
 		end
 	end
 	pruefe("Boden und Straßen sind eben", hoch - tief < 0.2, hoch - tief)
+	-- Unter jeder Straße und jedem Haus muss Wiese sein, kein Strand oder Wasser
+	local wiesen, luft = {}, 0
+	for _, d in workspace.Stadt.Insel:GetChildren() do
+		if d.Name == "Wiese" then table.insert(wiesen, { p = d.CFrame.Position, r = d.Size.Y / 2 }) end
+	end
+	for _, d in workspace.Stadt:GetDescendants() do
+		if d.Name == "Strasse" or d.Name == "Sockel" then
+			local ort, trocken = d.CFrame.Position, false
+			for _, w in wiesen do
+				if (V.new(ort.X, 0, ort.Z) - V.new(w.p.X, 0, w.p.Z)).Magnitude < w.r - 12 then trocken = true end
+			end
+			if not trocken then luft += 1 end
+		end
+	end
+	pruefe("Straßen und Häuser stehen auf Land", luft == 0, luft)
 	pruefe("14 Jobs in der Welt", jobs == 14, jobs)
 	pruefe("Alle Orte auf der Karte", orte == jobs + 2 + 6 + 1, orte)
 	pruefe("25 Enten", enten == 25, enten)
@@ -339,11 +354,11 @@ end
 
 ---------------------------------------------------------------- Karte
 local klein, gross = oberflaeche:FindFirstChild("KleineKarte"), oberflaeche:FindFirstChild("GrosseKarte")
-pruefe("Karten gezeichnet", #klein.Flaeche.Stadt:GetChildren() > 100 and #gross.Flaeche.Stadt:GetChildren() > 100)
+pruefe("Karten gezeichnet", #klein.Flaeche.Stadt:GetDescendants() > 100 and #gross.Flaeche.Stadt:GetDescendants() > 100)
 pruefe("Große Karte anfangs zu", gross.Visible == false)
 taste("TasteKarte")
 pruefe("M öffnet die Karte", gross.Visible == true)
-geh(V.new(350, 3, -350))
+geh(V.new(790, 3, -790))
 bilder(2)
 local mx, my = klein.Flaeche.Position.X.Offset, klein.Flaeche.Position.Y.Offset
 local kante, halb = klein.Flaeche.Size.X.Offset, klein.Size.X.Offset / 2

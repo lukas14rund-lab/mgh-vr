@@ -51,7 +51,7 @@ local SAMMELN = {
 local LIEFERN = {
 	pizza = { was = "Pizza", kunden = "Kunde", anzahl = 3, nah = 80, weit = 330, tempo = 12, spaet = "Geliefert, aber leider kalt." },
 	eis = { was = "Eis", kunden = "Strandgast", anzahl = 5, nah = 40, weit = 320, tempo = 14, spaet = "Geliefert, aber halb geschmolzen." },
-	post = { was = "Paket", kunden = "Kunde", anzahl = 4, nah = 250, weit = 900, tempo = 18, spaet = "Zugestellt, aber zu spät für Trinkgeld." },
+	post = { was = "Paket", kunden = "Kunde", anzahl = 4, nah = 250, weit = 1300, tempo = 20, spaet = "Zugestellt, aber zu spät für Trinkgeld." },
 }
 -- Jobs, bei denen man kurz vor Ort bleiben muss
 local ARBEITEN = {
@@ -298,7 +298,7 @@ local function neuerGast(a: Auftrag, von: Vector3)
 	if a.gast then
 		a.gast:Destroy()
 	end
-	local ort = zufallsZiel("Taxipunkt", von, 60, nil, 320)
+	local ort = zufallsZiel("Taxipunkt", von, 60, nil, 520)
 	local gast = Figur.baue(Config.HautFarben[math.random(#Config.HautFarben)], Config.AnzugFarben[math.random(#Config.AnzugFarben)])
 	gast.Name = "Fahrgast"
 	Figur.setzeHut(gast, Config.Huete[math.random(#Config.Huete)].id)
@@ -400,7 +400,7 @@ local function starteArbeiten(spieler: Player, a: Auftrag, von: Vector3)
 	-- Nur Brände im Umkreis, sonst wird die Anfahrt zu lang
 	if a.art == "feuer" then
 		for i = #punkte, 1, -1 do
-			if flach((punkte[i] :: BasePart).Position, von) > 420 then
+			if flach((punkte[i] :: BasePart).Position, von) > 620 then
 				table.remove(punkte, i)
 			end
 		end

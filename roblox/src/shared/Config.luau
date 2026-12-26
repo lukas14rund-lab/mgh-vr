@@ -61,7 +61,7 @@ Config.Lohn = {
 	obst = { stueck = 8, bonus = 30, anzahl = 8 },
 	taxi = { basis = 40, proStud = 0.15 },
 	rennen = { basis = 100, proSekunde = 3, zeit = 70 },
-	rallye = { basis = 220, proSekunde = 3, zeit = 140 },
+	rallye = { basis = 320, proSekunde = 3, zeit = 210 },
 	eis = { basis = 22, proStud = 0.08, trinkgeld = 18 },
 	post = { basis = 45, proStud = 0.12, trinkgeld = 25 },
 	holz = { stueck = 20, bonus = 50, anzahl = 6 },

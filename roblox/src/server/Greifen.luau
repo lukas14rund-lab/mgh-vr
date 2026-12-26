@@ -86,7 +86,7 @@ function Greifen.takt()
 		local start = teil:GetAttribute("Start")
 		if start and teil:IsA("BasePart") and not teil:GetAttribute("Gehalten") then
 			local p = teil.Position
-			if p.Y < -30 or math.max(math.abs(p.X), math.abs(p.Z)) > 720 then
+			if p.Y < -30 or math.max(math.abs(p.X), math.abs(p.Z)) > 1850 then
 				teil.AssemblyLinearVelocity = Vector3.zero
 				teil.CFrame = CFrame.new(start :: Vector3)
 			end

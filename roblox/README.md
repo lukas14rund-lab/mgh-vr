@@ -27,7 +27,7 @@ Fahrzeuge, Kleidung, Zuhause und Hilfe liegen auf den Tasten 1 bis 4. **M** öff
 ## Was es gibt
 
 - **14 Jobs auf der ganzen Insel:** Pizza, Eis und Pakete liefern, Müll, Äpfel, Holz und Koffer sammeln, Feuer löschen, Blumen gießen, Angeln, Taxi, Bus, Stadtrennen und Inselrallye
-- **Gebiete:** Innenstadt, Bergland, Wald, Flughafen, Bauernland, Seedorf, Kirmes, Westdorf und Südstrand, verbunden durch Landstraßen und eine Ringstraße
+- **Eine runde Insel** mit Buchten, Hügeln und geschwungenen Straßen: Innenstadt, Bergland, Wald, Flughafen, Bauernland, Seedorf, Kirmes, Südstrand und eine Leuchtturminsel mit Brücke
 - **5 Fahrzeuge** vom Roller (gratis) bis zum Monstertruck
 - **6 Häuser**, die Miete bringen und Startpunkt werden
 - **6 Hüte**, dazu Haut- und Anzugfarben

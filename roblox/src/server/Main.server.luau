@@ -22,14 +22,22 @@ if not workspace:FindFirstChild("Stadt") then
 	require(Gemeinsam:WaitForChild("Welt")).baue().Parent = workspace
 end
 
--- Meer rund um die Insel, in Kacheln (die Insel selbst bleibt frei)
-for x = -1280, 1280, 256 do
-	for z = -1280, 1280, 256 do
-		if math.max(math.abs(x), math.abs(z)) > 512 then
-			workspace.Terrain:FillBlock(CFrame.new(x, -16, z), Vector3.new(256, 24, 256), Enum.Material.Water)
+-- Meer mit sandigem Grund. Unter der Inselmitte bleibt es weg; der Rest steckt unsichtbar in der Insel.
+task.spawn(function()
+	local kacheln = 0
+	for x = -1920, 1920, 256 do
+		for z = -1920, 1920, 256 do
+			if math.sqrt(x * x + z * z) > 780 then
+				workspace.Terrain:FillBlock(CFrame.new(x, -34, z), Vector3.new(256, 12, 256), Enum.Material.Sand)
+				workspace.Terrain:FillBlock(CFrame.new(x, -16, z), Vector3.new(256, 24, 256), Enum.Material.Water)
+				kacheln += 1
+				if kacheln % 16 == 0 then
+					task.wait() -- Serverstart nicht blockieren
+				end
+			end
 		end
 	end
-end
+end)
 
 local vorlage = Figur.baue(Config.HautFarben[1], Config.AnzugFarben[1], true)
 vorlage.Name = "StarterCharacter"

@@ -11,8 +11,8 @@ local Config = require(ReplicatedStorage:WaitForChild("Gemeinsam"):WaitForChild(
 
 local Karte = {}
 
-local HALB = 700 -- halbe Kantenlänge des gezeigten Gebiets in Studs
-local AUSSCHNITT = 240 -- so viele Studs zeigt die kleine Karte
+local HALB = 1580 -- halbe Kantenlänge des gezeigten Gebiets in Studs
+local AUSSCHNITT = 280 -- so viele Studs zeigt die kleine Karte
 local MEER, TINTE, PAPIER = Color3.fromRGB(80, 170, 225), Color3.fromRGB(38, 42, 66), Color3.fromRGB(255, 250, 238)
 
 -- Nur was von oben sichtbar und wichtig ist. Enten fehlen mit Absicht: Die soll man suchen!
@@ -20,7 +20,7 @@ local ZEIGEN: { [string]: boolean } = {}
 for _, name in {
 	"Ufer", "Strand", "Wiese", "Strasse", "Gehweg", "Grundstueck", "Weg", "Platz", "Becken", "Wasser", "Trampolin",
 	"Rutsche", "Podest", "Vorplatz", "Dach", "Rasen", "Hof", "Container", "Acker", "Krone", "Obstkiste", "Heuballen",
-	"See", "Wagen", "Rumpf", "Fluegel", "Gondel", "Zelt", "Beet", "Glashaus", "Silo", "Silodach", "Steg", "Poolrand", "Pool", "Fels", "Schirm", "Rampe",
+	"See", "Wagen", "Rumpf", "Fluegel", "Gondel", "Zelt", "Beet", "Glashaus", "Silo", "Silodach", "Steg", "Bruecke", "Poolrand", "Pool", "Fels", "Schirm", "Rampe",
 } do
 	ZEIGEN[name] = true
 end
@@ -46,11 +46,13 @@ local ORTE: { [string]: { bild: string, name: string, hoch: boolean? } } = {
 }
 -- Gebiete, sichtbar solange man herausgezoomt ist
 local VIERTEL = {
-	{ "Innenstadt", 0, 60 }, { "Bergland", -330, -250 }, { "Wald", 125, -400 }, { "Flughafen", 360, -440 }, { "Bauernland", 330, 170 },
-	{ "Seedorf", 330, 400 }, { "Kirmes", -330, 410 }, { "Westdorf", -365, 85 }, { "Südstrand", 140, 640 },
+	{ "Innenstadt", 0, 70 }, { "Bergland", -820, -440 }, { "Wald", 250, -900 }, { "Flughafen", 900, -700 }, { "Bauernland", 820, 190 },
+	{ "Seedorf", 640, 730 }, { "Kirmes", -650, 680 }, { "Südstrand", 150, 1040 }, { "Leuchtturm", -1330, 880 },
 }
 
-type Ansicht = { flaeche: Frame, ich: TextLabel, ziel: Frame, andere: { [Player]: Frame }, namen: { TextLabel }, bilder: { TextLabel }, viertel: { TextLabel } }
+-- Die kleine Karte blendet weit entfernte Kacheln aus, damit das Mitlaufen flüssig bleibt
+type Kachel = { feld: Frame, x: number, z: number }
+type Ansicht = { flaeche: Frame, ich: TextLabel, ziel: Frame, andere: { [Player]: Frame }, namen: { TextLabel }, bilder: { TextLabel }, viertel: { TextLabel }, kacheln: { Kachel } }
 
 local function neu(klasse: string, werte: { [string]: any }, eltern: Instance?): any
 	local o = Instance.new(klasse :: any) :: any
@@ -69,7 +71,10 @@ end
 
 local MITTE = Vector2.new(0.5, 0.5)
 
-local function zeichneStadt(flaeche: Frame)
+local KACHEL = 320
+
+local function zeichneStadt(flaeche: Frame): { Kachel }
+	local kacheln: { [string]: Kachel } = {}
 	local teile: { BasePart } = {}
 	for _, d in workspace:WaitForChild("Stadt"):GetDescendants() do
 		if d:IsA("BasePart") and ZEIGEN[d.Name] and math.max(d.Size.X, d.Size.Y, d.Size.Z) >= (if d.Name == "Krone" then 8 else 6) then
@@ -85,6 +90,9 @@ local function zeichneStadt(flaeche: Frame)
 	end)
 	for i, p in teile do
 		local cf, breite, tiefe = p.CFrame, p.Size.X, p.Size.Z
+		if p.Name == "Strasse" then
+			tiefe += 14 -- schließt die Fugen in den Kurven
+		end
 		local rund = false
 		local rechts = cf.RightVector
 		if p:IsA("Part") and p.Shape == Enum.PartType.Ball then
@@ -99,11 +107,30 @@ local function zeichneStadt(flaeche: Frame)
 			AnchorPoint = MITTE, Position = aufKarte(cf.Position), Size = UDim2.fromScale(breite / (HALB * 2), tiefe / (HALB * 2)),
 			Rotation = if rund then 0 else math.deg(math.atan2(rechts.Z, rechts.X)),
 			BackgroundColor3 = p.Color, BorderSizePixel = 0, ZIndex = i,
-		}, flaeche)
+		})
+		if math.max(breite, tiefe) > 300 then
+			f.Parent = flaeche -- Inselflächen liegen ganz unten
+		else
+			local kx, kz = math.floor(cf.Position.X / KACHEL), math.floor(cf.Position.Z / KACHEL)
+			local k = kacheln[kx .. "/" .. kz]
+			if not k then
+				k = {
+					feld = neu("Frame", { Name = "Kachel", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = #teile + 1 }, flaeche),
+					x = (kx + 0.5) * KACHEL, z = (kz + 0.5) * KACHEL,
+				}
+				kacheln[kx .. "/" .. kz] = k
+			end
+			f.Parent = k.feld
+		end
 		if rund then
 			neu("UICorner", { CornerRadius = UDim.new(0.5, 0) }, f)
 		end
 	end
+	local liste: { Kachel } = {}
+	for _, k in kacheln do
+		table.insert(liste, k)
+	end
+	return liste
 end
 
 local function punkt(eltern: Instance, groesse: number, farbe: Color3): Frame
@@ -117,7 +144,7 @@ end
 
 local function baueAnsicht(eltern: Instance, bildGroesse: number): Ansicht
 	local flaeche = neu("Frame", { Name = "Flaeche", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, eltern)
-	zeichneStadt(neu("Frame", { Name = "Stadt", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 1 }, flaeche))
+	local kacheln = zeichneStadt(neu("Frame", { Name = "Stadt", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 1 }, flaeche))
 	local zeichen = neu("Frame", { Name = "Zeichen", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 2 }, flaeche)
 
 	local namen: { TextLabel }, bilder: { TextLabel }, viertel: { TextLabel } = {}, {}, {}
@@ -165,7 +192,7 @@ local function baueAnsicht(eltern: Instance, bildGroesse: number): Ansicht
 		Name = "Ich", AnchorPoint = MITTE, Size = UDim2.fromOffset(26, 26), BackgroundTransparency = 1, Text = "▲", TextSize = 24,
 		TextColor3 = Color3.fromRGB(255, 80, 70), TextStrokeColor3 = Color3.new(1, 1, 1), TextStrokeTransparency = 0, ZIndex = 5,
 	}, zeichen)
-	return { flaeche = flaeche, ich = ich, ziel = ziel, andere = {}, namen = namen, bilder = bilder, viertel = viertel }
+	return { flaeche = flaeche, ich = ich, ziel = ziel, andere = {}, namen = namen, bilder = bilder, viertel = viertel, kacheln = kacheln }
 end
 
 ---------------------------------------------------------------- Zustand
@@ -185,7 +212,7 @@ function Karte.istOffen(): boolean
 end
 
 ---------------------------------------------------------------- Zoomen und Verschieben der großen Karte
-local MAX_ZOOM = 12
+local MAX_ZOOM = 24
 local kante = 600 -- Bildschirmgröße der großen Karte
 local zoom = 1
 local versatz = Vector2.zero -- linke obere Ecke der Zeichnung im Rahmen
@@ -418,6 +445,12 @@ function Karte.starte(gui: ScreenGui, umschalten: () -> ())
 		aktualisiere(klein, cf, zeit)
 		if (cf.Position - letzte).Magnitude > 0.3 or letzteGroesse ~= kleinGroesse then
 			letzte, letzteGroesse = cf.Position, kleinGroesse
+			for _, k in klein.kacheln do
+				local sichtbar = math.max(math.abs(k.x - letzte.X), math.abs(k.z - letzte.Z)) < (AUSSCHNITT + KACHEL) / 2 + 60
+				if k.feld.Visible ~= sichtbar then
+					k.feld.Visible = sichtbar
+				end
+			end
 			-- Die ganze Karte so verschieben, dass die Figur in der Mitte steht
 			local ganz = kleinGroesse * HALB * 2 / AUSSCHNITT
 			klein.flaeche.Size = UDim2.fromOffset(ganz, ganz)
