@@ -10,3 +10,9 @@ CC0 / Public Domain (Freesound, einzelne Aufnahmen aus ESC-50 mit CC0):
 CC0: Sonic Pi Samples (badum, trommel, herz, bass, explosion)
 CC0: VSCO 2 Community Edition, Versilian Studios (Posaune in traurig, Trompete in airhorn)
 CC0: free-sfx-library / lavender.pet Sammlung (furz, furzlang, Teile von geld, monster), Kenney.nl (explosion)
+
+BEATS UND SONGS (Seite 4 und 5), aus echten Instrument-Aufnahmen zusammengesetzt, alles CC0:
+  Schlagzeug, Bass, Kuhglocke, E-Gitarre, Tabla: Sonic Pi Samples
+  Klavier, Cello, Geige, Trompete, Posaune, Orgel: VSCO 2 Community Edition, Versilian Studios
+  Kettensäge (3-118972), Hubschrauber (2-188822), Kuh (3-163727, felix.blume): ESC-50, Freesound, CC0
+  Komponisten (gemeinfrei): Beethoven (Für Elise, 5. Sinfonie), Grieg (Bergkönig), Bach (Toccata), Rossini (Wilhelm Tell)
