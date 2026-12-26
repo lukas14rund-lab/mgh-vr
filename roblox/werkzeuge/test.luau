@@ -1,0 +1,426 @@
+-- Lune-Test: führt den echten Server- und Client-Code gegen eine kleine Nachbildung der Roblox-Engine aus.
+-- Prüft Spiellogik und API-Namen, aber KEINE Physik. Aufruf nach bauen.sh: lune run werkzeuge/test.luau
+local fs = require("@lune/fs")
+local process = require("@lune/process")
+local roblox: any = require("@lune/roblox")
+local luau = require("@lune/luau")
+local task = require("@lune/task")
+
+local place = roblox.deserializePlace(fs.readFile("Wackelhausen.rbxl"))
+local workspace = place:GetService("Workspace")
+
+---------------------------------------------------------------- Signale und Zusatzfelder je Instanz
+-- Lune liefert für dieselbe Instanz verschiedene Lua-Werte; hier wird vereinheitlicht.
+local bekannt, felder = {}, {}
+local function eins(inst)
+	local nr = inst:GetAttribute("TestNr")
+	if not nr then
+		table.insert(bekannt, inst)
+		table.insert(felder, {})
+		nr = #bekannt
+		inst:SetAttribute("TestNr", nr)
+	end
+	return bekannt[nr], felder[nr]
+end
+local function signal()
+	local s: any = { f = {} }
+	function s:Connect(fn)
+		local v = { an = true }
+		s.f[v] = fn
+		function v:Disconnect() s.f[v] = nil end
+		return v
+	end
+	s.Once = s.Connect
+	function s:Fire(...)
+		for _, fn in table.clone(s.f) do task.spawn(fn, ...) end
+	end
+	function s:Wait() task.wait(0.01) end
+	return s
+end
+local function sig(inst, name)
+	local _, f = eins(inst)
+	f[name] = f[name] or signal()
+	return f[name]
+end
+local function ereignis(klasse, name)
+	roblox.implementProperty(klasse, name, function(i) return sig(i, name) end)
+end
+-- Eingebaute Felder lassen sich in Lune nicht ersetzen. Sie heißen im Test deshalb T_Name,
+-- und der Lader schreibt die Zugriffe im geprüften Code entsprechend um.
+local ERSETZT = { "SeatPart", "Sit", "FloorMaterial", "Occupant", "ThrottleFloat", "SteerFloat", "Transform", "AssemblyLinearVelocity", "AssemblyAngularVelocity" }
+local function feld(klasse, name, standard)
+	roblox.implementProperty(klasse, if table.find(ERSETZT, name) then "T_" .. name else name, function(i)
+		local _, f = eins(i)
+		if f[name] == nil then return if type(standard) == "function" then standard(i) else standard end
+		return f[name]
+	end, function(i, w)
+		local _, f = eins(i)
+		f[name] = w
+		if f["~" .. name] then task.defer(function() f["~" .. name]:Fire() end) end
+	end)
+end
+ereignis("BasePart", "Touched")
+ereignis("ProximityPrompt", "Triggered")
+ereignis("Humanoid", "Died")
+ereignis("Humanoid", "StateChanged")
+ereignis("BindableEvent", "Event")
+ereignis("RemoteEvent", "OnServerEvent")
+ereignis("RemoteEvent", "OnClientEvent")
+ereignis("GuiButton", "Activated")
+ereignis("TextButton", "Activated")
+roblox.implementMethod("BindableEvent", "Fire", function(i, ...) sig(i, "Event"):Fire(...) end)
+roblox.implementMethod("Instance", "GetPropertyChangedSignal", function(i, n) return sig(i, "~" .. n) end)
+roblox.implementMethod("Instance", "GetAttributeChangedSignal", function(i, n) return sig(i, "@" .. n) end)
+roblox.implementMethod("Instance", "WaitForChild", function(i, n) return i:FindFirstChild(n) or error("fehlt: " .. n) end)
+feld("Humanoid", "SeatPart", nil)
+feld("Humanoid", "Sit", false)
+feld("Humanoid", "FloorMaterial", roblox.Enum.Material.Grass)
+feld("Humanoid", "MoveDirection", roblox.Vector3.zero)
+for _, k in { "VehicleSeat", "Seat" } do
+	feld(k, "Occupant", nil)
+	roblox.implementMethod(k, "Sit", function(s, h)
+		s.T_Occupant = h
+		h.T_SeatPart = eins(s)
+	end)
+end
+feld("VehicleSeat", "ThrottleFloat", 0)
+feld("VehicleSeat", "SteerFloat", 0)
+feld("Motor6D", "Transform", roblox.CFrame.identity)
+feld("BasePart", "AssemblyLinearVelocity", roblox.Vector3.zero)
+feld("BasePart", "AssemblyAngularVelocity", roblox.Vector3.zero)
+for _, n in { "SetNetworkOwner", "SetNetworkOwnershipAuto" } do
+	roblox.implementMethod("BasePart", n, function() end)
+end
+roblox.implementMethod("Model", "PivotTo", function(m, cf)
+	local alt = m.PrimaryPart.CFrame:Inverse()
+	for _, d in m:GetDescendants() do
+		if d:IsA("BasePart") then d.CFrame = cf * (alt * d.CFrame) end
+	end
+end)
+roblox.implementMethod("Humanoid", "ChangeState", function() end)
+roblox.implementMethod("Humanoid", "SetStateEnabled", function() end)
+roblox.implementMethod("Sound", "Play", function() end)
+roblox.implementMethod("Terrain", "FillBlock", function() end)
+local platzVoll = false
+roblox.implementMethod("Workspace", "GetPartBoundsInBox", function() return if platzVoll then { { CanCollide = true } } else {} end)
+roblox.implementMethod("Workspace", "Raycast", function() return { Normal = roblox.Vector3.yAxis } end)
+roblox.implementMethod("Workspace", "GetServerTimeNow", function() return os.clock() end)
+
+---------------------------------------------------------------- Dienste und Spieler
+local ich = roblox.Instance.new("Player")
+ich.Name = "Testi"
+ich.UserId = 42
+feld("Player", "Character", nil)
+ereignis("Player", "CharacterAdded")
+local pg = roblox.Instance.new("Folder")
+pg.Name = "PlayerGui"
+pg.Parent = ich
+eins(ich)
+
+local starter
+roblox.implementMethod("Player", "LoadCharacterAsync", function(p)
+	starter = starter or place:GetService("StarterPlayer"):FindFirstChild("StarterCharacter")
+	local c = starter:Clone()
+	c.Name = "Testi"
+	for _, d in c:GetDescendants() do d:SetAttribute("TestNr", nil) end
+	c:SetAttribute("TestNr", nil)
+	c.PrimaryPart = c:FindFirstChild("HumanoidRootPart")
+	c:FindFirstChild("Humanoid").Health = 100
+	c.Parent = workspace
+	p.Character = eins(c)
+	sig(p, "CharacterAdded"):Fire(p.Character)
+end)
+
+local Spieler: any = { PlayerAdded = signal(), PlayerRemoving = signal(), LocalPlayer = ich }
+local anwesend = {}
+function Spieler:GetPlayers() return anwesend end
+function Spieler:GetPlayerFromCharacter(c) return if ich.Character == c then ich else nil end
+local gespeichert = {}
+local stadtTags
+local dienste: any = {
+	Players = Spieler,
+	RunService = { Stepped = signal(), Heartbeat = signal() },
+	CollectionService = {
+		GetTagged = function(_, tag)
+			local r = {}
+			-- Die Stadt ändert sich nicht, also nur einmal durchsuchen
+			if not stadtTags then
+				stadtTags = {}
+				for _, d in workspace.Stadt:GetDescendants() do
+					for _, t in d:GetTags() do
+						stadtTags[t] = stadtTags[t] or {}
+						table.insert(stadtTags[t], (eins(d)))
+					end
+				end
+			end
+			for _, d in stadtTags[tag] or {} do table.insert(r, d) end
+			for _, kind in workspace:GetChildren() do
+				if kind.Name ~= "Stadt" then
+					if kind:HasTag(tag) then table.insert(r, (eins(kind))) end
+					for _, d in kind:GetDescendants() do
+						if d:HasTag(tag) then table.insert(r, (eins(d))) end
+					end
+				end
+			end
+			return r
+		end,
+		HasTag = function(_, i, t) return i:HasTag(t) end,
+		GetInstanceRemovedSignal = function() return signal() end,
+	},
+	DataStoreService = { GetDataStore = function() return {
+		GetAsync = function(_, k) return gespeichert[k] end,
+		SetAsync = function(_, k, w) gespeichert[k] = w end,
+	} end },
+	UserInputService = { TouchEnabled = true, InputBegan = signal() },
+	ContextActionService = { BindAction = function() end },
+	TweenService = { Create = function() return { Play = function() end, Completed = signal() } end },
+}
+local spiel = { BindToClose = function() end, GetService = function(_, n) return dienste[n] or place:GetService(n) end }
+
+local nachrichten = {}
+roblox.implementMethod("RemoteEvent", "FireClient", function(r, _, art, daten)
+	table.insert(nachrichten, { art = art, daten = daten })
+	sig(r, "OnClientEvent"):Fire(art, daten)
+end)
+roblox.implementMethod("RemoteEvent", "FireServer", function(r, ...) sig(r, "OnServerEvent"):Fire(ich, ...) end)
+
+---------------------------------------------------------------- Module laden
+local fertig = {}
+-- Lune berechnet BasePart.Position nicht aus CFrame, deshalb wird der Zugriff umgeschrieben
+local function ohnePosition(quelle)
+	quelle = string.gsub(quelle, "([%w_]+)%.Position = ([^\n]+)", "%1.CFrame = CFrame.new(%2)")
+	for _, name in ERSETZT do
+		quelle = string.gsub(quelle, "%." .. name .. "%f[^%w_]", ".T_" .. name)
+	end
+	return (string.gsub(quelle, "([%w_%)]+)%.Position%f[^%w_]", function(davor)
+		if davor == "CFrame" or davor == "cf" then return nil end
+		return davor .. ".CFrame.Position"
+	end))
+end
+local function lade(skript)
+	local pfad = skript:GetFullName()
+	if fertig[pfad] == nil then
+		local u: any = {}
+		for k, v in roblox do u[k] = v end
+		u.Random = { new = function()
+			return { NextInteger = function(_, a, b) return math.random(a, b) end, NextNumber = function(_, a, b) return a + math.random() * (b - a) end }
+		end }
+		for _, n in { "RaycastParams", "OverlapParams", "TweenInfo" } do
+			u[n] = { new = function() return {} end }
+		end
+		u.CFrame = table.clone(roblox.CFrame)
+		u.CFrame.lookAlong = function(ort, richtung) return roblox.CFrame.lookAt(ort, ort + richtung) end
+		u.game, u.workspace, u.script, u.task, u.require = spiel, workspace, skript, task, lade
+		u.typeof = roblox.typeof or typeof
+		u.warn = function(...) print("WARN", ...) end
+		local r = luau.load(ohnePosition(skript.Source), { debugName = pfad, environment = u })()
+		fertig[pfad] = if r == nil then true else r
+	end
+	return fertig[pfad]
+end
+-- script.Parent.X als Feldzugriff kann Lune bei Kindern schon
+
+local fehler = 0
+local function pruefe(name, ok, info)
+	print((if ok then "ok    " else "FEHLER") .. "  " .. name, if ok then "" else info)
+	if not ok then fehler += 1 end
+end
+
+local lief, grund = pcall(function()
+local server = place:GetService("ServerScriptService").Server
+local client = place:GetService("StarterPlayer").StarterPlayerScripts.Client
+lade(server.Main)
+ich.Parent = place:GetService("Players")
+anwesend = { ich }
+Spieler.PlayerAdded:Fire(ich)
+task.wait(0.1)
+lade(client.Main)
+task.wait(0.1)
+
+local Daten, Greifen, Fuhrpark = lade(server.Daten), lade(server.Greifen), lade(server.Fuhrpark)
+local p = Daten.hole(ich)
+local V = roblox.Vector3
+local function geh(pos) ich.Character:PivotTo(roblox.CFrame.new(pos)) end
+local function sende(...)
+	task.wait(0.1)
+	sig(place:GetService("ReplicatedStorage").Aktion, "OnServerEvent"):Fire(ich, ...)
+	task.wait(0.02)
+end
+local function drueck(aktion)
+	for _, d in workspace.Stadt:GetDescendants() do
+		if d.ClassName == "ProximityPrompt" and d:GetAttribute("Aktion") == aktion then
+			sig(d, "Triggered"):Fire(ich)
+			return
+		end
+	end
+	error("kein Knopf " .. aktion)
+end
+local function auftrag()
+	for i = #nachrichten, 1, -1 do
+		if nachrichten[i].art == "Auftrag" then return nachrichten[i].daten end
+	end
+	return nil
+end
+local function takt() task.wait(0.3) end
+local function bilder(n)
+	for _ = 1, n do
+		dienste.RunService.Stepped:Fire(os.clock(), 1 / 60)
+		dienste.RunService.Heartbeat:Fire(1 / 60)
+	end
+end
+
+pruefe("Spieler hat Startgeld", p and p.geld == 50, p and p.geld)
+pruefe("Spieler steht im Park", (ich.Character.PrimaryPart.CFrame.Position - V.new(-80, 4, -42)).Magnitude < 8)
+pruefe("Spielfigur vollständig", ich.Character:FindFirstChild("Humanoid") ~= nil)
+bilder(20)
+local arm = ich.Character:FindFirstChild("ArmL", true)
+pruefe("Animator bewegt die Figur", ich.Character.Koerper.ArmL.T_Transform ~= roblox.CFrame.identity, arm)
+
+---------------------------------------------------------------- Pizza
+drueck("job:pizza")
+takt()
+pruefe("Pizza in der Hand", Greifen.haelt(ich) ~= nil and ich.Character:GetAttribute("Haelt") == true)
+sende("werfen")
+takt()
+pruefe("Geworfene Pizza: neuer Hinweis", auftrag().text:find("wieder auf") ~= nil, auftrag().text)
+for _, d in workspace.Jobsachen:GetChildren() do
+	if d.Name == "Pizzakarton" then geh(d.CFrame.Position + V.new(0, 1, 2)) sende("greifen", eins(d)) end
+end
+pruefe("Pizza wieder aufgehoben", Greifen.haelt(ich) ~= nil)
+for _ = 1, 3 do
+	takt()
+	geh(auftrag().ziel)
+	-- Die Schweißnaht rechnet hier niemand nach, also Karton von Hand mitnehmen
+	Greifen.haelt(ich).CFrame = roblox.CFrame.new(auftrag().ziel)
+	takt()
+end
+pruefe("Pizza-Schicht bezahlt und beendet", p.geld > 50 + 3 * 30 and auftrag() == nil, p.geld)
+pruefe("Jobsachen aufgeräumt", #workspace.Jobsachen:GetChildren() == 0)
+
+---------------------------------------------------------------- Müll und Obst
+for _, art in { "muell", "obst" } do
+	local vorher = p.geld
+	drueck("job:" .. art)
+	takt()
+	local anzahl = #workspace.Jobsachen:GetChildren()
+	local ziel
+	for _, d in workspace.Stadt:GetDescendants() do
+		if d:HasTag("Ablage") and d.Name == art then ziel = d.CFrame.Position end
+	end
+	local erstes = eins(workspace.Jobsachen:GetChildren()[1])
+	geh(erstes.CFrame.Position)
+	sende("greifen", erstes)
+	takt()
+	pruefe(art .. ": Zielmarke zeigt auf Ablage", (auftrag().ziel - ziel).Magnitude < 0.1)
+	for _, d in workspace.Jobsachen:GetChildren() do d.CFrame = roblox.CFrame.new(ziel) end
+	takt()
+	pruefe(art .. ": alles bezahlt", p.geld > vorher + anzahl * 5 and auftrag() == nil, p.geld - vorher)
+	pruefe(art .. ": Hände frei", Greifen.haelt(ich) == nil and not ich.Character:GetAttribute("Haelt"))
+end
+
+---------------------------------------------------------------- Fahrzeug und Taxi
+geh(V.new(0, 2.6, 60))
+platzVoll = true
+sende("fahrzeug", "roller")
+pruefe("Kein Fahrzeug ohne Platz", #workspace.Fahrzeuge:GetChildren() == 0)
+platzVoll = false
+sende("fahrzeug", "sportwagen")
+pruefe("Nicht gekauftes Auto kommt nicht", #workspace.Fahrzeuge:GetChildren() == 0)
+sende("fahrzeug", "roller")
+local wagen = workspace.Fahrzeuge:GetChildren()[1]
+pruefe("Roller gerufen", wagen ~= nil)
+local tief = math.huge
+for _, d in wagen:GetDescendants() do
+	if d.Name == "Kugel" then tief = math.min(tief, d.CFrame.Position.Y - d.Size.Y / 2) end
+end
+pruefe("Roller steht über dem Boden", tief > 0 and tief < 1.5, tief)
+sig(wagen.Fahrersitz.ProximityPrompt, "Triggered"):Fire(ich)
+pruefe("Spieler fährt", Fuhrpark.faehrt(ich) ~= nil)
+eins(wagen.Fahrersitz).T_ThrottleFloat = 1
+wagen.Fahrersitz.T_SteerFloat = 0.5
+bilder(30)
+local tempo = wagen.PrimaryPart.T_AssemblyLinearVelocity
+pruefe("Gas beschleunigt nach vorn", tempo:Dot(wagen.PrimaryPart.CFrame.LookVector) > 10, tempo)
+pruefe("Rechts lenken dreht nach rechts", wagen.PrimaryPart.T_AssemblyAngularVelocity.Y < 0)
+wagen.PrimaryPart.T_AssemblyLinearVelocity = V.zero
+
+local vorher = p.geld
+drueck("job:taxi")
+for _ = 1, 3 do
+	takt()
+	wagen:PivotTo(roblox.CFrame.new(auftrag().ziel))
+	takt()
+	takt()
+	pruefe("Fahrgast sitzt im Wagen", wagen:FindFirstChild("Fahrgast") ~= nil)
+	bilder(3)
+	wagen:PivotTo(roblox.CFrame.new(auftrag().ziel))
+	takt()
+end
+pruefe("Taxi-Schicht bezahlt", p.geld >= vorher + 3 * 40 and auftrag() == nil, p.geld - vorher)
+
+---------------------------------------------------------------- Rennen
+vorher = p.geld
+drueck("job:rennen")
+takt()
+for _ = 1, 16 do
+	geh(auftrag().ziel)
+	takt()
+end
+pruefe("Rennen gewonnen", p.geld > vorher + 100 and auftrag() == nil, p.geld - vorher)
+
+---------------------------------------------------------------- Käufe
+ich.Character.Humanoid.T_SeatPart = nil
+p.geld = 100
+drueck("haus:villa")
+task.wait(0.05)
+pruefe("Villa zu teuer", not p.haeuser.villa and p.geld == 100)
+p.geld = 5000
+drueck("haus:reihenhaus")
+task.wait(0.05)
+pruefe("Reihenhaus gekauft", p.haeuser.reihenhaus and p.geld == 3500 and p.zuhause == "reihenhaus")
+for _, d in workspace.Stadt:GetDescendants() do
+	if d:HasTag("Haustuer") then
+		pruefe("Tür " .. d:GetAttribute("Haus"), d.CanCollide == (d:GetAttribute("Haus") ~= "reihenhaus"))
+	end
+end
+sende("nachhause")
+pruefe("Nach Hause gebeamt", (ich.Character.PrimaryPart.CFrame.Position - V.new(-80, 4, 118)).Magnitude < 3, ich.Character.PrimaryPart.CFrame.Position)
+sende("hut", "party")
+pruefe("Hut nur im Laden", p.hut == "")
+geh(V.new(120, 3, -50))
+sende("hut", "party")
+pruefe("Hut gekauft und auf dem Kopf", p.hut == "party" and p.geld == 3380 and ich.Character:FindFirstChild("Hut") ~= nil, p.geld)
+geh(V.new(80, 3, -50))
+sende("fahrzeug", "kleinwagen")
+pruefe("Kleinwagen gekauft", p.fahrzeuge.kleinwagen and p.geld == 2980, p.geld)
+sende("fahrzeug", 123)
+sende("hut", {})
+sende("haut", 99)
+sende("gibtsnicht", nil)
+pruefe("Unsinn vom Client ändert nichts", p.geld == 2980 and p.haut <= 8)
+drueck("laden:fahrzeuge")
+drueck("laden:kleidung")
+task.wait(0.05)
+
+---------------------------------------------------------------- Umfallen, Ente, Speichern
+sende("umfallen")
+pruefe("Umgefallen", ich.Character:GetAttribute("Umgefallen") == true and ich.Character.Koerper.ArmL.Enabled == false)
+sende("umfallen")
+pruefe("Wieder aufgestanden", ich.Character:GetAttribute("Umgefallen") == false and ich.Character.Koerper.ArmL.Enabled == true)
+geh(V.new(56, 2, 137))
+takt()
+local n = 0
+for _ in p.enten do n += 1 end
+pruefe("Ente gefunden", n >= 1, n)
+sig(ich.Character.Humanoid, "Died"):Fire()
+task.wait(2.3)
+pruefe("Neue Figur nach K. o.", ich.Character:FindFirstChild("Hut") ~= nil)
+Spieler.PlayerRemoving:Fire(ich)
+task.wait(0.05)
+pruefe("Spielstand gespeichert", gespeichert.s_42 ~= nil and gespeichert.s_42.haeuser.reihenhaus == true)
+pruefe("Fahrzeug beim Verlassen weg", #workspace.Fahrzeuge:GetChildren() == 0)
+
+end)
+pruefe("Test lief bis zum Ende", lief, grund)
+print(if fehler == 0 then "\nAlles bestanden." else `\n{fehler} Fehler.`)
+process.exit(if fehler == 0 then 0 else 1)

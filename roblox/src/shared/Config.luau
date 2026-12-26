@@ -1,0 +1,73 @@
+--!strict
+-- Alle Zahlen zum Spielgefühl an einer Stelle: Preise, Löhne, Farben, Tempo.
+
+export type Fahrzeug = {
+	id: string, name: string, preis: number, tempo: number, schub: number, lenkung: number,
+	breite: number, laenge: number, rad: number, farbe: Color3, art: string,
+}
+export type Hut = { id: string, name: string, preis: number }
+export type Haus = { id: string, name: string, preis: number, miete: number }
+
+local Config = {}
+
+Config.StartGeld = 50
+Config.LaufTempo = 20
+Config.SprungHoehe = 8
+Config.GreifWeite = 9
+Config.WurfTempo = 55
+Config.TagInMinuten = 16
+Config.EntenLohn = 100
+Config.EntenBonus = 2000
+
+Config.Fahrzeuge = {
+	{ id = "roller", name = "Roller", preis = 0, tempo = 48, schub = 40, lenkung = 2.6, breite = 2.4, laenge = 6, rad = 1, farbe = Color3.fromRGB(80, 200, 170), art = "roller" },
+	{ id = "kleinwagen", name = "Kleinwagen", preis = 400, tempo = 62, schub = 45, lenkung = 2.2, breite = 6.5, laenge = 11, rad = 1.2, farbe = Color3.fromRGB(255, 196, 60), art = "auto" },
+	{ id = "pickup", name = "Pick-up", preis = 1200, tempo = 72, schub = 50, lenkung = 1.9, breite = 7.5, laenge = 15, rad = 1.6, farbe = Color3.fromRGB(70, 130, 220), art = "pickup" },
+	{ id = "sportwagen", name = "Sportwagen", preis = 3500, tempo = 105, schub = 85, lenkung = 2.1, breite = 7, laenge = 14, rad = 1.2, farbe = Color3.fromRGB(230, 50, 60), art = "auto" },
+	{ id = "monster", name = "Monstertruck", preis = 8000, tempo = 90, schub = 75, lenkung = 2, breite = 9, laenge = 15, rad = 2.8, farbe = Color3.fromRGB(150, 80, 220), art = "pickup" },
+} :: { Fahrzeug }
+
+Config.Huete = {
+	{ id = "", name = "Kein Hut", preis = 0 },
+	{ id = "kappe", name = "Kappe", preis = 60 },
+	{ id = "party", name = "Partyhut", preis = 120 },
+	{ id = "zylinder", name = "Zylinder", preis = 300 },
+	{ id = "propeller", name = "Propellermütze", preis = 600 },
+	{ id = "wikinger", name = "Wikingerhelm", preis = 900 },
+	{ id = "krone", name = "Krone", preis = 5000 },
+} :: { Hut }
+
+Config.Haeuser = {
+	{ id = "huette", name = "Gartenhütte", preis = 300, miete = 5 },
+	{ id = "reihenhaus", name = "Reihenhaus", preis = 1500, miete = 20 },
+	{ id = "strandhaus", name = "Strandhaus", preis = 4000, miete = 45 },
+	{ id = "villa", name = "Villa", preis = 12000, miete = 120 },
+} :: { Haus }
+
+Config.HautFarben = {
+	Color3.fromRGB(255, 214, 170), Color3.fromRGB(224, 172, 125), Color3.fromRGB(165, 110, 75), Color3.fromRGB(100, 65, 45),
+	Color3.fromRGB(130, 215, 120), Color3.fromRGB(120, 190, 255), Color3.fromRGB(255, 150, 200), Color3.fromRGB(190, 150, 255),
+}
+Config.AnzugFarben = {
+	Color3.fromRGB(235, 80, 70), Color3.fromRGB(255, 150, 50), Color3.fromRGB(255, 215, 70), Color3.fromRGB(90, 190, 90),
+	Color3.fromRGB(60, 140, 230), Color3.fromRGB(130, 90, 210), Color3.fromRGB(245, 245, 245), Color3.fromRGB(50, 50, 60),
+}
+
+Config.Lohn = {
+	pizza = { basis = 30, proStud = 0.08, trinkgeld = 20 },
+	muell = { stueck = 15, bonus = 40, anzahl = 6 },
+	obst = { stueck = 8, bonus = 30, anzahl = 8 },
+	taxi = { basis = 40, proStud = 0.15 },
+	rennen = { basis = 100, proSekunde = 3, zeit = 70 },
+}
+
+function Config.finde<T>(liste: { T & { id: string } }, id: string): (T & { id: string })?
+	for _, eintrag in liste do
+		if eintrag.id == id then
+			return eintrag
+		end
+	end
+	return nil
+end
+
+return Config

@@ -1,0 +1,38 @@
+# Wackelhausen
+
+Ein Roblox-Spiel mit wackeligen Knollis: jobben, Autos kaufen, Häuser beziehen, Quatsch machen. Eigene Stadt, eigene Figuren, eigener Code.
+
+## Spielen
+
+1. [Roblox Studio](https://create.roblox.com/) auf PC oder Mac installieren.
+2. `Wackelhausen.rbxl` herunterladen und doppelklicken.
+3. In Studio auf **Play** (F5) drücken.
+
+Mit Freunden: **File → Publish to Roblox**, danach im Creator Dashboard den Zugriff freigeben.
+Spielstände werden erst im veröffentlichten Spiel gespeichert. Zum Testen in Studio:
+**Game Settings → Security → Enable Studio Access to API Services**.
+
+## Steuerung
+
+| | PC | Controller | Handy |
+|---|---|---|---|
+| Greifen / ablegen | Linksklick oder F | R1 | ✋ |
+| Werfen | Q | L1 | 💨 |
+| Umfallen / aufstehen | R | B | 🤸 |
+| Reden, kaufen, einsteigen | E | X | Knopf antippen |
+| Aussteigen | Leertaste | A | Springen |
+
+## Was es gibt
+
+- **5 Jobs:** Pizza ausliefern, Müll sammeln, Äpfel pflücken, Taxi fahren, Stadtrennen
+- **5 Fahrzeuge** vom Roller (gratis) bis zum Monstertruck
+- **4 Häuser**, die Miete bringen und Startpunkt werden
+- **6 Hüte**, dazu Haut- und Anzugfarben
+- 15 versteckte goldene Enten, Fußball mit Toren, Trampoline, Rutsche, Berg, Strand, Tag und Nacht
+
+## Ändern
+
+Preise, Löhne, Tempo und Farben stehen in `src/shared/Config.luau`, die Stadt in `src/shared/Welt.luau`.
+
+- `./bauen.sh` baut `Wackelhausen.rbxl` neu (braucht [Rojo](https://rojo.space) und [Lune](https://lune-org.github.io/docs)). Achtung: Das überschreibt Änderungen, die nur in der `.rbxl` stecken.
+- `lune run werkzeuge/test.luau` spielt Jobs, Käufe und Fahrzeuge gegen eine nachgebaute Engine durch. Physik prüft das nicht.

@@ -1,0 +1,30 @@
+{
+  "name": "Wackelhausen",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": { "Gemeinsam": { "$path": "src/shared" } },
+    "ServerScriptService": { "Server": { "$path": "src/server" } },
+    "StarterPlayer": {
+      "$properties": { "CameraMaxZoomDistance": 40 },
+      "StarterPlayerScripts": { "Client": { "$path": "src/client" } }
+    },
+    "Players": { "$properties": { "CharacterAutoLoads": false } },
+    "Workspace": {
+      "$properties": { "StreamingEnabled": false, "FallenPartsDestroyHeight": -300, "Gravity": 150 }
+    },
+    "Lighting": {
+      "$properties": {
+        "Ambient": [0.45, 0.45, 0.5],
+        "OutdoorAmbient": [0.55, 0.55, 0.6],
+        "Brightness": 2.5,
+        "ClockTime": 10,
+        "GlobalShadows": true,
+        "EnvironmentDiffuseScale": 0.5
+      },
+      "Atmosphaere": {
+        "$className": "Atmosphere",
+        "$properties": { "Density": 0.22, "Haze": 0.8, "Color": [0.8, 0.9, 1.0] }
+      }
+    }
+  }
+}
