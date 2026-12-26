@@ -26,15 +26,16 @@ Fahrzeuge, Kleidung, Zuhause und Hilfe liegen auf den Tasten 1 bis 4. **M** öff
 
 ## Was es gibt
 
-- **5 Jobs:** Pizza ausliefern, Müll sammeln, Äpfel pflücken, Taxi fahren, Stadtrennen
+- **14 Jobs auf der ganzen Insel:** Pizza, Eis und Pakete liefern, Müll, Äpfel, Holz und Koffer sammeln, Feuer löschen, Blumen gießen, Angeln, Taxi, Bus, Stadtrennen und Inselrallye
+- **Gebiete:** Innenstadt, Bergland, Wald, Flughafen, Bauernland, Seedorf, Kirmes, Westdorf und Südstrand, verbunden durch Landstraßen und eine Ringstraße
 - **5 Fahrzeuge** vom Roller (gratis) bis zum Monstertruck
-- **4 Häuser**, die Miete bringen und Startpunkt werden
+- **6 Häuser**, die Miete bringen und Startpunkt werden
 - **6 Hüte**, dazu Haut- und Anzugfarben
-- 15 versteckte goldene Enten, Fußball mit Toren, Trampoline, Rutsche, Berg, Strand, Tag und Nacht
+- 25 versteckte goldene Enten, Fußball mit Toren, Trampoline, Rutsche, Tag und Nacht
 
 ## Ändern
 
 Preise, Löhne, Tempo und Farben stehen in `src/shared/Config.luau`, die Stadt in `src/shared/Welt.luau`.
 
 - `./bauen.sh` baut `Wackelhausen.rbxl` neu (braucht [Rojo](https://rojo.space) und [Lune](https://lune-org.github.io/docs)). Achtung: Das überschreibt Änderungen, die nur in der `.rbxl` stecken.
-- `lune run werkzeuge/test.luau` (mit `handy` als Zusatz für die Touch-Ansicht) spielt Jobs, Käufe und Fahrzeuge gegen eine nachgebaute Engine durch. Physik prüft das nicht.
+- `lune run werkzeuge/test.luau` (Zusätze: `-- handy` für die Touch-Ansicht, `-- jobs` oder `-- rest` für einen Teil) spielt Jobs, Käufe und Fahrzeuge gegen eine nachgebaute Engine durch. Physik prüft das nicht.

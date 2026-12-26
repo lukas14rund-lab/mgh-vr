@@ -49,6 +49,10 @@ function Steuerung.greifen()
 		Aktion:FireServer("loslassen")
 		return
 	end
+	if figur:GetAttribute("Angelt") then
+		Aktion:FireServer("anhauen")
+		return
+	end
 	-- Arme sofort hochreißen, auch wenn nichts da ist
 	figur:SetAttribute("Greift", true)
 	task.delay(0.35, function()

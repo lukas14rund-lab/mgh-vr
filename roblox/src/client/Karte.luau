@@ -11,8 +11,8 @@ local Config = require(ReplicatedStorage:WaitForChild("Gemeinsam"):WaitForChild(
 
 local Karte = {}
 
-local HALB = 330 -- halbe Kantenlänge des gezeigten Gebiets in Studs
-local AUSSCHNITT = 210 -- so viele Studs zeigt die kleine Karte
+local HALB = 700 -- halbe Kantenlänge des gezeigten Gebiets in Studs
+local AUSSCHNITT = 240 -- so viele Studs zeigt die kleine Karte
 local MEER, TINTE, PAPIER = Color3.fromRGB(80, 170, 225), Color3.fromRGB(38, 42, 66), Color3.fromRGB(255, 250, 238)
 
 -- Nur was von oben sichtbar und wichtig ist. Enten fehlen mit Absicht: Die soll man suchen!
@@ -20,7 +20,7 @@ local ZEIGEN: { [string]: boolean } = {}
 for _, name in {
 	"Ufer", "Strand", "Wiese", "Strasse", "Gehweg", "Grundstueck", "Weg", "Platz", "Becken", "Wasser", "Trampolin",
 	"Rutsche", "Podest", "Vorplatz", "Dach", "Rasen", "Hof", "Container", "Acker", "Krone", "Obstkiste", "Heuballen",
-	"Silo", "Silodach", "Steg", "Poolrand", "Pool", "Fels", "Schirm", "Rampe",
+	"See", "Wagen", "Rumpf", "Fluegel", "Gondel", "Zelt", "Beet", "Glashaus", "Silo", "Silodach", "Steg", "Poolrand", "Pool", "Fels", "Schirm", "Rampe",
 } do
 	ZEIGEN[name] = true
 end
@@ -34,9 +34,23 @@ local ORTE: { [string]: { bild: string, name: string, hoch: boolean? } } = {
 	["job:obst"] = { bild = "🍎", name = "Obsthof" },
 	["job:taxi"] = { bild = "🚕", name = "Taxi", hoch = true },
 	["job:rennen"] = { bild = "🏁", name = "Rennen", hoch = true },
+	["job:rallye"] = { bild = "🏎️", name = "Rallye", hoch = true },
+	["job:eis"] = { bild = "🍦", name = "Eis", hoch = true },
+	["job:post"] = { bild = "📦", name = "Post" },
+	["job:holz"] = { bild = "🪵", name = "Sägewerk" },
+	["job:koffer"] = { bild = "🧳", name = "Flughafen" },
+	["job:feuer"] = { bild = "🚒", name = "Feuerwehr" },
+	["job:blumen"] = { bild = "🌻", name = "Gärtnerei" },
+	["job:bus"] = { bild = "🚌", name = "Bus" },
+	["job:angeln"] = { bild = "🎣", name = "Angeln" },
+}
+-- Gebiete, sichtbar solange man herausgezoomt ist
+local VIERTEL = {
+	{ "Innenstadt", 0, 60 }, { "Bergland", -330, -250 }, { "Wald", 125, -400 }, { "Flughafen", 360, -440 }, { "Bauernland", 330, 170 },
+	{ "Seedorf", 330, 400 }, { "Kirmes", -330, 410 }, { "Westdorf", -365, 85 }, { "Südstrand", 140, 640 },
 }
 
-type Ansicht = { flaeche: Frame, ich: TextLabel, ziel: Frame, andere: { [Player]: Frame }, namen: { TextLabel } }
+type Ansicht = { flaeche: Frame, ich: TextLabel, ziel: Frame, andere: { [Player]: Frame }, namen: { TextLabel }, bilder: { TextLabel }, viertel: { TextLabel } }
 
 local function neu(klasse: string, werte: { [string]: any }, eltern: Instance?): any
 	local o = Instance.new(klasse :: any) :: any
@@ -58,7 +72,7 @@ local MITTE = Vector2.new(0.5, 0.5)
 local function zeichneStadt(flaeche: Frame)
 	local teile: { BasePart } = {}
 	for _, d in workspace:WaitForChild("Stadt"):GetDescendants() do
-		if d:IsA("BasePart") and ZEIGEN[d.Name] and math.max(d.Size.X, d.Size.Y, d.Size.Z) >= 6 then
+		if d:IsA("BasePart") and ZEIGEN[d.Name] and math.max(d.Size.X, d.Size.Y, d.Size.Z) >= (if d.Name == "Krone" then 8 else 6) then
 			table.insert(teile, d)
 		end
 	end
@@ -106,12 +120,13 @@ local function baueAnsicht(eltern: Instance, bildGroesse: number): Ansicht
 	zeichneStadt(neu("Frame", { Name = "Stadt", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 1 }, flaeche))
 	local zeichen = neu("Frame", { Name = "Zeichen", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 2 }, flaeche)
 
-	local namen: { TextLabel } = {}
+	local namen: { TextLabel }, bilder: { TextLabel }, viertel: { TextLabel } = {}, {}, {}
 	local function ort(bild: string, name: string, pos: Vector3, hoch: boolean?)
 		local b = neu("TextLabel", {
 			Name = "Ort", AnchorPoint = MITTE, Position = aufKarte(pos), Size = UDim2.fromOffset(bildGroesse + 6, bildGroesse + 6),
 			BackgroundTransparency = 1, Text = bild, TextSize = bildGroesse, TextColor3 = Color3.new(1, 1, 1),
 		}, zeichen)
+		table.insert(bilder, b)
 		table.insert(namen, neu("TextLabel", {
 			Name = "Name", AnchorPoint = Vector2.new(0.5, if hoch then 1 else 0), Position = UDim2.fromScale(0.5, if hoch then 0 else 1),
 			Size = UDim2.fromOffset(110, 14), BackgroundTransparency = 1, Text = name, TextSize = 13, Font = Enum.Font.FredokaOne,
@@ -135,6 +150,14 @@ local function baueAnsicht(eltern: Instance, bildGroesse: number): Ansicht
 		ort("⚽", "Fußball", ball:GetAttribute("Start") :: Vector3)
 	end
 
+	for _, v in VIERTEL :: { any } do
+		table.insert(viertel, neu("TextLabel", {
+			Name = "Viertel", AnchorPoint = MITTE, Position = aufKarte(Vector3.new(v[2], 0, v[3])), Size = UDim2.fromOffset(120, 18),
+			BackgroundTransparency = 1, Text = v[1], TextSize = 15, Font = Enum.Font.FredokaOne, Visible = false, ZIndex = 2,
+			TextColor3 = Color3.fromRGB(255, 240, 170), TextStrokeColor3 = TINTE, TextStrokeTransparency = 0,
+		}, zeichen))
+	end
+
 	local ziel = punkt(zeichen, bildGroesse, Color3.fromRGB(255, 220, 60))
 	ziel.Name = "Ziel"
 	ziel.Visible = false
@@ -142,7 +165,7 @@ local function baueAnsicht(eltern: Instance, bildGroesse: number): Ansicht
 		Name = "Ich", AnchorPoint = MITTE, Size = UDim2.fromOffset(26, 26), BackgroundTransparency = 1, Text = "▲", TextSize = 24,
 		TextColor3 = Color3.fromRGB(255, 80, 70), TextStrokeColor3 = Color3.new(1, 1, 1), TextStrokeTransparency = 0, ZIndex = 5,
 	}, zeichen)
-	return { flaeche = flaeche, ich = ich, ziel = ziel, andere = {}, namen = namen }
+	return { flaeche = flaeche, ich = ich, ziel = ziel, andere = {}, namen = namen, bilder = bilder, viertel = viertel }
 end
 
 ---------------------------------------------------------------- Zustand
@@ -162,7 +185,7 @@ function Karte.istOffen(): boolean
 end
 
 ---------------------------------------------------------------- Zoomen und Verschieben der großen Karte
-local MAX_ZOOM = 6
+local MAX_ZOOM = 12
 local kante = 600 -- Bildschirmgröße der großen Karte
 local zoom = 1
 local versatz = Vector2.zero -- linke obere Ecke der Zeichnung im Rahmen
@@ -174,9 +197,16 @@ local function wendeAn()
 	versatz = Vector2.new(math.clamp(versatz.X, frei, 0), math.clamp(versatz.Y, frei, 0))
 	gross.flaeche.Size = UDim2.fromOffset(kante * zoom, kante * zoom)
 	gross.flaeche.Position = UDim2.fromOffset(versatz.X, versatz.Y)
-	-- Auf kleinen Bildschirmen würden sich die Namen überlappen, herangezoomt passen sie
+	-- Weit weg stehen die Gebiete da, herangezoomt die einzelnen Orte: sonst überlappt alles
+	local nah = kante * zoom / (HALB * 2) >= 0.8
 	for _, n in gross.namen do
-		n.Visible = kante * zoom >= 450
+		n.Visible = nah
+	end
+	for _, v in gross.viertel do
+		v.Visible = not nah and kante >= 450
+	end
+	for _, bild in gross.bilder do
+		bild.TextSize = if nah then 24 else 15
 	end
 end
 
@@ -213,6 +243,13 @@ local function verbindeBedienung()
 		finger[eingabe] = nil
 	end)
 	UserInputService.InputChanged:Connect(function(eingabe)
+		if eingabe.UserInputType == Enum.UserInputType.MouseWheel then
+			-- Dieses Ereignis kommt immer an, auch wenn der Zeiger über der Karte liegt
+			if grossRahmen.Visible and eingabe.Position.Z ~= 0 then
+				zoome(if eingabe.Position.Z > 0 then 1.3 else 1 / 1.3, imRahmen(eingabe.Position))
+			end
+			return
+		end
 		-- Die Maus meldet Bewegung über ein eigenes Objekt, Finger über dasselbe wie beim Antippen
 		local gedrueckt: InputObject? = nil
 		if eingabe.UserInputType == Enum.UserInputType.MouseMovement then
@@ -257,11 +294,7 @@ function Karte.zeige(offen: boolean)
 		zoom, versatz = 1, Vector2.zero
 		wendeAn()
 		-- Solange die Karte offen ist, gehört das Mausrad ihr und nicht der Kamera
-		ContextActionService:BindActionAtPriority("KartenZoom", function(_, _, eingabe: InputObject)
-			local rad = eingabe.Position.Z
-			if rad ~= 0 then
-				zoome(if rad > 0 then 1.25 else 0.8, imRahmen(eingabe.Position))
-			end
+		ContextActionService:BindActionAtPriority("KartenZoom", function()
 			return Enum.ContextActionResult.Sink
 		end, false, 3000, Enum.UserInputType.MouseWheel)
 	else
@@ -341,16 +374,7 @@ function Karte.starte(gui: ScreenGui, umschalten: () -> ())
 		neu("UICorner", { CornerRadius = UDim.new(0, 12) }, k)
 		k.Activated:Connect(tun)
 	end
-	local function mitte(): Vector2
-		return Vector2.new(kante / 2, kante / 2)
-	end
 	kartenKnopf("Zu", "X", Color3.fromRGB(214, 70, 70), UDim2.new(1, -46, 0, 8), umschalten)
-	kartenKnopf("Naeher", "+", TINTE, UDim2.new(1, -46, 1, -134), function()
-		zoome(1.5, mitte())
-	end)
-	kartenKnopf("Weiter", "-", TINTE, UDim2.new(1, -46, 1, -90), function()
-		zoome(1 / 1.5, mitte())
-	end)
 	kartenKnopf("ZuMir", "📍", TINTE, UDim2.new(1, -46, 1, -46), zeigeMich)
 	verbindeBedienung()
 

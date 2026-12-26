@@ -190,13 +190,13 @@ local function farbwahl(titel: string, farben: { Color3 }, aktion: string)
 end
 
 local HILFE = {
-	{ "Jobs", "Sprich mit den Leuten mit Knopf über dem Kopf: Pizzabäcker, Müllmann, Bäuerin, Taxichefin und Rennleiter." },
+	{ "Jobs", "14 Jobs sind über die ganze Insel verteilt. Öffne mit M die Karte und fahr zu einem Symbol." },
 	{ "Greifen und werfen", "Linksklick oder F greift, Q wirft. Alle Tasten stehen unten in der Leiste, du kannst sie auch anklicken." },
 	{ "Umfallen", "R, B oder der Knopf. Einfach so, weil es lustig ist." },
 	{ "Fahrzeuge", "Den Roller hast du schon. Ruf ihn über das Fahrzeug-Menü. Mehr gibt es im Autohaus." },
-	{ "Häuser", "Vier Häuser stehen zum Verkauf. Sie bringen jede Minute Miete und werden dein Startpunkt." },
+	{ "Häuser", "Sechs Häuser stehen zum Verkauf. Sie bringen jede Minute Miete und werden dein Startpunkt." },
 	{ "Karte", "Unten links siehst du deine Umgebung. M öffnet die ganze Stadt: Mausrad zoomt, Ziehen verschiebt. Gelb ist dein Job-Ziel, grün sind Mitspieler." },
-	{ "Goldene Enten", "15 Stück sind versteckt. Wer alle findet, bekommt einen dicken Bonus." },
+	{ "Goldene Enten", "25 Stück sind versteckt. Wer alle findet, bekommt einen dicken Bonus." },
 }
 
 local bauen: { [string]: () -> () } = {}

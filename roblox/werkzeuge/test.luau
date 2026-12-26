@@ -5,6 +5,9 @@ local process = require("@lune/process")
 local roblox: any = require("@lune/roblox")
 local luau = require("@lune/luau")
 local task = require("@lune/task")
+-- Zusätze: "handy" für die Touch-Ansicht, "jobs" oder "rest" für nur einen Teil (laufen auch gleichzeitig)
+local HANDY = table.find(process.args, "handy") ~= nil
+local NUR_JOBS, NUR_REST = table.find(process.args, "jobs") ~= nil, table.find(process.args, "rest") ~= nil
 
 local place = roblox.deserializePlace(fs.readFile("Wackelhausen.rbxl"))
 local workspace = place:GetService("Workspace")
@@ -85,7 +88,7 @@ for _, k in { "VehicleSeat", "Seat" } do
 		h.T_SeatPart = eins(s)
 	end)
 end
-feld("ScreenGui", "AbsoluteSize", if process.args[1] == "handy" then roblox.Vector2.new(740, 340) else roblox.Vector2.new(1280, 720))
+feld("ScreenGui", "AbsoluteSize", if HANDY then roblox.Vector2.new(740, 340) else roblox.Vector2.new(1280, 720))
 feld("VehicleSeat", "ThrottleFloat", 0)
 feld("VehicleSeat", "SteerFloat", 0)
 feld("Motor6D", "Transform", roblox.CFrame.identity)
@@ -175,7 +178,7 @@ local dienste: any = {
 		GetAsync = function(_, k) return gespeichert[k] end,
 		SetAsync = function(_, k, w) gespeichert[k] = w end,
 	} end },
-	UserInputService = { TouchEnabled = process.args[1] == "handy", KeyboardEnabled = process.args[1] ~= "handy", InputBegan = signal(), LastInputTypeChanged = signal(), InputChanged = signal(), InputEnded = signal() },
+	UserInputService = { TouchEnabled = HANDY, KeyboardEnabled = not HANDY, InputBegan = signal(), LastInputTypeChanged = signal(), InputChanged = signal(), InputEnded = signal() },
 	ContextActionService = { BindAction = function(_, name, fn) tasten[name] = fn end, BindActionAtPriority = function(_, name, fn) tasten[name] = fn end, UnbindAction = function(_, name) tasten[name] = nil end },
 	TweenService = { Create = function() return { Play = function() end, Completed = signal() } end },
 }
@@ -285,7 +288,7 @@ local arm = ich.Character:FindFirstChild("ArmL", true)
 pruefe("Animator bewegt die Figur", ich.Character.Koerper.ArmL.T_Transform ~= roblox.CFrame.identity, arm)
 
 ---------------------------------------------------------------- Tastenleiste
-local handy = process.args[1] == "handy"
+local handy = HANDY
 local oberflaeche = pg:FindFirstChild("Wackelhausen")
 local leiste = oberflaeche:FindFirstChild("Tastenleiste")
 local zahl, fenster = 0, nil
@@ -307,13 +310,28 @@ sig(leiste:FindFirstChild("Hilfe"), "Activated"):Fire()
 pruefe("Klick auf Hilfe öffnet Hilfe", fenster.Visible == true)
 taste("TasteHilfe")
 
+---------------------------------------------------------------- Welt
+do
+	local jobs, orte, enten = 0, 0, 0
+	for _, d in workspace.Stadt:GetDescendants() do
+		if d.ClassName == "ProximityPrompt" and string.find(d:GetAttribute("Aktion"), "^job:") then jobs += 1 end
+		if d:HasTag("Ente") then enten += 1 end
+	end
+	for _, d in oberflaeche.GrosseKarte.Flaeche.Zeichen:GetChildren() do
+		if d.Name == "Ort" then orte += 1 end
+	end
+	pruefe("14 Jobs in der Welt", jobs == 14, jobs)
+	pruefe("Alle Orte auf der Karte", orte == jobs + 2 + 6 + 1, orte)
+	pruefe("25 Enten", enten == 25, enten)
+end
+
 ---------------------------------------------------------------- Karte
 local klein, gross = oberflaeche:FindFirstChild("KleineKarte"), oberflaeche:FindFirstChild("GrosseKarte")
 pruefe("Karten gezeichnet", #klein.Flaeche.Stadt:GetChildren() > 100 and #gross.Flaeche.Stadt:GetChildren() > 100)
 pruefe("Große Karte anfangs zu", gross.Visible == false)
 taste("TasteKarte")
 pruefe("M öffnet die Karte", gross.Visible == true)
-geh(V.new(165, 3, -165))
+geh(V.new(350, 3, -350))
 bilder(2)
 local mx, my = klein.Flaeche.Position.X.Offset, klein.Flaeche.Position.Y.Offset
 local kante, halb = klein.Flaeche.Size.X.Offset, klein.Size.X.Offset / 2
@@ -325,9 +343,9 @@ local E = roblox.Enum.UserInputType
 local function eingabe(art, x, y, rad) return { UserInputType = art, CFrame = { Position = V.new(100 + x, 50 + y, rad or 0) } } end
 local function stelle(x) return (x - flaeche.Position.X.Offset) / flaeche.Size.X.Offset end
 local vorZoom = stelle(80)
-tasten.KartenZoom("KartenZoom", nil, eingabe(E.MouseWheel, 80, 60, 1))
-tasten.KartenZoom("KartenZoom", nil, eingabe(E.MouseWheel, 80, 60, 1))
-pruefe("Mausrad zoomt heran", math.abs(flaeche.Size.X.Offset / rahmen - 1.5625) < 0.02, flaeche.Size.X.Offset)
+dienste.UserInputService.InputChanged:Fire(eingabe(E.MouseWheel, 80, 60, 1))
+dienste.UserInputService.InputChanged:Fire(eingabe(E.MouseWheel, 80, 60, 1))
+pruefe("Mausrad zoomt heran", math.abs(flaeche.Size.X.Offset / rahmen - 1.69) < 0.02, flaeche.Size.X.Offset)
 pruefe("Punkt unter der Maus bleibt stehen", math.abs(stelle(80) - vorZoom) < 0.01, stelle(80))
 local vorX = flaeche.Position.X.Offset
 local maus = eingabe(E.MouseButton1, 150, 100)
@@ -348,9 +366,10 @@ dienste.UserInputService.InputEnded:Fire(f1)
 dienste.UserInputService.InputEnded:Fire(f2)
 sig(gross.ZuMir, "Activated"):Fire()
 pruefe("Zu mir: Figur ist im Bild", flaeche.Position.X.Offset + 0.75 * flaeche.Size.X.Offset < rahmen and flaeche.Position.X.Offset + 0.75 * flaeche.Size.X.Offset > 0)
-for _ = 1, 20 do tasten.KartenZoom("KartenZoom", nil, eingabe(E.MouseWheel, 10, 10, -1)) end
+for _ = 1, 20 do dienste.UserInputService.InputChanged:Fire(eingabe(E.MouseWheel, 10, 10, -1)) end
 pruefe("Ganz herausgezoomt passt alles", math.abs(flaeche.Size.X.Offset - rahmen) <= 1 and flaeche.Position.X.Offset == 0)
 taste("TasteFahrzeuge")
+pruefe("Kein Plus und Minus mehr", gross:FindFirstChild("Naeher") == nil and gross:FindFirstChild("Weiter") == nil)
 pruefe("Mausrad ist wieder frei", tasten.KartenZoom == nil)
 pruefe("Menü schließt die Karte", gross.Visible == false and fenster.Visible == true)
 taste("TasteKarte")
@@ -361,6 +380,7 @@ if not handy then
 	pruefe("Leiste und kleine Karte überlappen nicht", (1280 - breite) / 2 > 16 + klein.Size.X.Offset + 8, breite)
 end
 
+if not NUR_REST then
 ---------------------------------------------------------------- Pizza
 drueck("job:pizza")
 takt()
@@ -384,8 +404,58 @@ end
 pruefe("Pizza-Schicht bezahlt und beendet", p.geld > 50 + 3 * 30 and auftrag() == nil, p.geld)
 pruefe("Jobsachen aufgeräumt", #workspace.Jobsachen:GetChildren() == 0)
 
+---------------------------------------------------------------- Neue Lieferjobs
+for art, anzahl in { eis = 5, post = 4 } do
+	local vorher = p.geld
+	geh(if art == "eis" then V.new(-4, 3, 574) else V.new(38, 3, 215))
+	drueck("job:" .. art)
+	for _ = 1, anzahl do
+		takt()
+		geh(auftrag().ziel)
+		Greifen.haelt(ich).CFrame = roblox.CFrame.new(auftrag().ziel)
+		takt()
+	end
+	pruefe(art .. ": bezahlt und beendet", p.geld > vorher + anzahl * 22 and auftrag() == nil, p.geld - vorher)
+end
+
+---------------------------------------------------------------- Feuer und Blumen
+for art, ort in { feuer = V.new(-212, 3, -38), blumen = V.new(300, 3, 34) } do
+	local vorher = p.geld
+	geh(ort)
+	drueck("job:" .. art)
+	takt()
+	local start = os.clock()
+	while auftrag() and os.clock() - start < 25 do
+		geh(auftrag().ziel)
+		task.wait(0.1)
+	end
+	pruefe(art .. ": alles erledigt", auftrag() == nil and p.geld >= vorher + 120, p.geld - vorher)
+	pruefe(art .. ": aufgeräumt", #workspace.Jobsachen:GetChildren() == 0)
+end
+
+---------------------------------------------------------------- Angeln
+do
+	local vorher = p.geld
+	geh(V.new(326, 3, 244))
+	drueck("job:angeln")
+	takt()
+	pruefe("Angeln: erst zum Steg", auftrag().text:find("Angelsteg") ~= nil, auftrag().text)
+	geh(auftrag().ziel)
+	takt()
+	pruefe("Angeln: Rute in der Hand", ich.Character:GetAttribute("Angelt") == true)
+	sende("anhauen")
+	pruefe("Angeln: zu früh gibt nichts", p.geld == vorher)
+	local start = os.clock()
+	while auftrag() and os.clock() - start < 45 do
+		if auftrag().text:find("BISS") then sende("anhauen") end
+		task.wait(0.05)
+	end
+	pruefe("Angeln: Eimer voll", auftrag() == nil and p.geld > vorher, p.geld - vorher)
+	pruefe("Angeln: Rute weg", not ich.Character:GetAttribute("Angelt") and #workspace.Jobsachen:GetChildren() == 0)
+end
+
 ---------------------------------------------------------------- Müll und Obst
-for _, art in { "muell", "obst" } do
+for _, art in { "muell", "obst", "holz", "koffer" } do
 	local vorher = p.geld
 	drueck("job:" .. art)
 	takt()
@@ -405,6 +475,8 @@ for _, art in { "muell", "obst" } do
 	pruefe(art .. ": Hände frei", Greifen.haelt(ich) == nil and not ich.Character:GetAttribute("Haelt"))
 end
 
+end
+if not NUR_JOBS then
 ---------------------------------------------------------------- Fahrzeug und Taxi
 geh(V.new(0, 2.6, 60))
 platzVoll = true
@@ -445,15 +517,31 @@ for _ = 1, 3 do
 end
 pruefe("Taxi-Schicht bezahlt", p.geld >= vorher + 3 * 40 and auftrag() == nil, p.geld - vorher)
 
----------------------------------------------------------------- Rennen
-vorher = p.geld
-drueck("job:rennen")
-takt()
-for _ = 1, 16 do
-	geh(auftrag().ziel)
+---------------------------------------------------------------- Bus
+do
+	local vorher = p.geld
+	drueck("job:bus")
 	takt()
+	local start = os.clock()
+	while auftrag() and os.clock() - start < 30 do
+		wagen:PivotTo(roblox.CFrame.new(auftrag().ziel))
+		task.wait(0.1)
+	end
+	pruefe("Bus: alle Haltestellen bezahlt", auftrag() == nil and p.geld == vorher + 10 * 28 + 80, p.geld - vorher)
 end
-pruefe("Rennen gewonnen", p.geld > vorher + 100 and auftrag() == nil, p.geld - vorher)
+
+---------------------------------------------------------------- Rennen
+for _, art in { "rennen", "rallye" } do
+	vorher = p.geld
+	drueck("job:" .. art)
+	takt()
+	local start = os.clock()
+	while auftrag() and os.clock() - start < 12 do
+		geh(auftrag().ziel)
+		task.wait(0.1)
+	end
+	pruefe(art .. ": gewonnen", p.geld > vorher + 100 and auftrag() == nil, p.geld - vorher)
+end
 
 ---------------------------------------------------------------- Käufe
 ich.Character.Humanoid.T_SeatPart = nil
@@ -507,6 +595,7 @@ task.wait(0.05)
 pruefe("Spielstand gespeichert", gespeichert.s_42 ~= nil and gespeichert.s_42.haeuser.reihenhaus == true)
 pruefe("Fahrzeug beim Verlassen weg", #workspace.Fahrzeuge:GetChildren() == 0)
 
+end
 end)
 pruefe("Test lief bis zum Ende", lief, grund)
 print(if fehler == 0 then "\nAlles bestanden." else `\n{fehler} Fehler.`)

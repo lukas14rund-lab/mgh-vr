@@ -41,6 +41,8 @@ Config.Haeuser = {
 	{ id = "huette", name = "Gartenhütte", preis = 300, miete = 5 },
 	{ id = "reihenhaus", name = "Reihenhaus", preis = 1500, miete = 20 },
 	{ id = "strandhaus", name = "Strandhaus", preis = 4000, miete = 45 },
+	{ id = "berghuette", name = "Berghütte", preis = 2500, miete = 30 },
+	{ id = "seehaus", name = "Seehaus", preis = 7000, miete = 75 },
 	{ id = "villa", name = "Villa", preis = 12000, miete = 120 },
 } :: { Haus }
 
@@ -59,6 +61,24 @@ Config.Lohn = {
 	obst = { stueck = 8, bonus = 30, anzahl = 8 },
 	taxi = { basis = 40, proStud = 0.15 },
 	rennen = { basis = 100, proSekunde = 3, zeit = 70 },
+	rallye = { basis = 220, proSekunde = 3, zeit = 140 },
+	eis = { basis = 22, proStud = 0.08, trinkgeld = 18 },
+	post = { basis = 45, proStud = 0.12, trinkgeld = 25 },
+	holz = { stueck = 20, bonus = 50, anzahl = 6 },
+	koffer = { stueck = 14, bonus = 50, anzahl = 8 },
+	feuer = { stueck = 45, bonus = 80, anzahl = 4 },
+	blumen = { stueck = 12, bonus = 40, anzahl = 8 },
+	bus = { stueck = 28, bonus = 80 },
+	angeln = { faenge = 6 },
+}
+
+-- Was an der Angel hängen kann; "chance" zählt relativ zueinander
+Config.Fische = {
+	{ name = "ein alter Stiefel", wert = 2, chance = 2 },
+	{ name = "ein Barsch", wert = 18, chance = 5 },
+	{ name = "ein Karpfen", wert = 28, chance = 4 },
+	{ name = "ein dicker Hecht", wert = 50, chance = 2 },
+	{ name = "ein Goldfisch aus echtem Gold", wert = 150, chance = 0.4 },
 }
 
 function Config.finde<T>(liste: { T & { id: string } }, id: string): (T & { id: string })?

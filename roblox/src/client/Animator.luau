@@ -71,7 +71,7 @@ local function bewege(modell: Model, z: Zustand, dt: number, zeit: number)
 	local h = modell:FindFirstChildOfClass("Humanoid")
 	local sitzt = modell:GetAttribute("Sitzt") == true or (h ~= nil and h.Sit)
 	local luft = h ~= nil and not sitzt and h.FloorMaterial == Enum.Material.Air
-	local haelt = modell:GetAttribute("Haelt") == true or modell:GetAttribute("Greift") == true
+	local haelt = modell:GetAttribute("Haelt") == true or modell:GetAttribute("Greift") == true or modell:GetAttribute("Angelt") == true
 
 	if sitzt then
 		gang = 0

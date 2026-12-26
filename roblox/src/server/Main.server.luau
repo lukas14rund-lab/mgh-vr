@@ -23,9 +23,9 @@ if not workspace:FindFirstChild("Stadt") then
 end
 
 -- Meer rund um die Insel, in Kacheln (die Insel selbst bleibt frei)
-for x = -768, 768, 256 do
-	for z = -768, 768, 256 do
-		if x ~= 0 or z ~= 0 then
+for x = -1280, 1280, 256 do
+	for z = -1280, 1280, 256 do
+		if math.max(math.abs(x), math.abs(z)) > 512 then
 			workspace.Terrain:FillBlock(CFrame.new(x, -16, z), Vector3.new(256, 24, 256), Enum.Material.Water)
 		end
 	end
@@ -246,6 +246,9 @@ aktionen.greifen = function(spieler, _, teil)
 		Greifen.nimm(spieler, teil)
 	end
 end
+aktionen.anhauen = function(spieler)
+	Berufe.anhauen(spieler)
+end
 aktionen.loslassen = function(spieler)
 	Greifen.lasse(spieler)
 end
@@ -385,10 +388,10 @@ end
 
 task.spawn(function()
 	while true do
-		task.wait(0.2)
+		local dt = task.wait(0.2)
 		Greifen.takt()
 		Fuhrpark.takt()
-		Berufe.takt()
+		Berufe.takt(dt)
 		pruefeTore()
 		for _, spieler in Players:GetPlayers() do
 			local p, wurzel = Daten.hole(spieler), Netz.wurzel(spieler)
