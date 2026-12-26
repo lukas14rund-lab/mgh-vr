@@ -23,6 +23,7 @@ button.b{background:#2a211c;color:#f3e4c4}button:disabled{background:#4a3a36;col
 <p id="info">Wird geladen …</p>
 <div class="r"><button id="vr" disabled>In VR spielen</button><button id="vor" class="b" disabled>Vorschau ohne Brille</button></div>
 <p id="netz" role="status">Verbinde mit anderen Spielern …</p>
+<p id="rang" style="font-size:15px;color:#ffd27a"></p>
 <p id="version" style="font-size:14px;color:#a89a84;margin:0"></p>
 <p id="dank">Affen-Modell nachgebaut nach <a href="https://sketchfab.com/3d-models/fearing-gorilla-new-player-model-529ba74072e4409d89695d9e3ba3d4be">„Fearing Gorilla New Player Model“</a> von octoprosxl (<a href="https://creativecommons.org/licenses/by/4.0/deed.de">CC BY 4.0</a>, verändert). Einige Sounds: <a href="https://developers.meta.com/vr/downloads/package/oculus-audio-pack-1/">Oculus Audio Pack 01</a> von Oculus VR, LLC (<a href="https://creativecommons.org/licenses/by/4.0/deed.de">CC BY 4.0</a>, verändert), <a href="klang/QUELLEN.txt">alle Quellen</a></p></div>
 <div id="frage" role="dialog" aria-modal="true" aria-labelledby="ftitel" hidden><div><h2 id="ftitel">Willst du im Spiel reden?</h2><p id="ftext">Dann braucht das Spiel dein Mikrofon. Dich hören nur Leute, die im selben Raum mit Code sind. Es wird nichts aufgenommen. Stumm schalten kannst du dich im Spiel am Computer: OPTIONEN, Taste M.</p><div class="r"><button id="fja">Ja, Mikrofon an</button><button id="fnein" class="b">Nein, nur zuhören</button></div></div></div>
@@ -30,10 +31,11 @@ button.b{background:#2a211c;color:#f3e4c4}button:disabled{background:#4a3a36;col
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.158.0/examples/jsm/"}}</script>
 <script>addEventListener('error',()=>{document.getElementById('info').textContent||0;if(!window.bereit)document.getElementById('info').textContent='Das Spiel konnte nicht geladen werden. Bitte lade die Seite neu.'},true)</script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js" integrity="sha384-nlUQ8ZqCbvStErob+biJNzSgltf6urV3VGqhfIfzhmg9RXmpeRm76ELw0pYnKlTR" crossorigin="anonymous"></script>
-<script src="web.js?v=50"></script>
+<script src="web.js?v=51"></script>
 <script>/* Als App gestartet: gleich in VR */navigator.xr?.addEventListener?.('sessiongranted',()=>{const t=setInterval(()=>{const b=document.getElementById('vr');if(!b.disabled){clearInterval(t);b.click()}},100)})</script>
 <script>/* Gibt es eine neuere Version, lädt sich die Seite einmal selbst neu */
-const VERSION='50';document.getElementById('version').textContent='Version '+VERSION;
+const VERSION='51';document.getElementById('version').textContent='Version '+VERSION;
 fetch('index.html?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const n=(/const VERSION='(\d+)'/.exec(t)||[])[1];let alt;try{alt=sessionStorage.getItem('mghV')}catch{return}if(n&&+n>+VERSION&&alt!==n){sessionStorage.setItem('mghV',n);location.reload()}}).catch(()=>{})</script>
-<script type="module" src="spiel.js?v=50"></script>
+<script>setInterval(()=>{const l=(window.mghWeb?.rang?.liste()||[]).slice(0,3),t=l.length?'Weltrangliste: '+l.map((x,i)=>(i+1)+'. '+x.n+' (Level '+x.l+')').join('  '):'',e=document.getElementById('rang');if(e.textContent!==t)e.textContent=t},2000)</script>
+<script type="module" src="spiel.js?v=51"></script>
 </body></html>
