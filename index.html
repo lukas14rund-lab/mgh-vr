@@ -14,13 +14,15 @@ p{margin:0;max-width:60ch}.r{display:flex;flex-wrap:wrap;gap:12px;align-items:ce
 button{font:700 17px system-ui,sans-serif;min-height:48px;padding:10px 22px;border:0;border-radius:8px;background:#c1121f;color:#fff;cursor:pointer}
 button.b{background:#2a211c;color:#f3e4c4}button:disabled{background:#4a3a36;color:#c9b8a0;cursor:default}button:focus-visible{outline:3px solid #ffd27a;outline-offset:2px}
 #netz{font-size:15px;color:#d8c6a8}#netz[data-ok=ja]{color:#8fe0a4}#netz[data-ok=nein]{color:#ffb38a}
+#dank{font-size:13px;color:#a89a84}#dank a{color:inherit}
 #pv{position:fixed;inset:auto 0 0 0;padding:14px;display:flex;justify-content:space-between;align-items:flex-end;gap:10px;pointer-events:none}
 #pv>*{pointer-events:auto}#pv button{user-select:none;-webkit-user-select:none;touch-action:none;background:#2a211ce0}#pv span{pointer-events:none;text-align:center;text-shadow:0 1px 4px #000;font-size:15px}
 </style></head><body>
 <div id="start"><h1>MGH VR</h1>
 <p id="info">Wird geladen …</p>
 <div class="r"><button id="vr" disabled>In VR spielen</button><button id="vor" class="b" disabled>Vorschau ohne Brille</button></div>
-<p id="netz" role="status">Verbinde mit anderen Spielern …</p></div>
+<p id="netz" role="status">Verbinde mit anderen Spielern …</p>
+<p id="dank">Affen-Modell nachgebaut nach <a href="https://sketchfab.com/3d-models/fearing-gorilla-new-player-model-529ba74072e4409d89695d9e3ba3d4be">„Fearing Gorilla New Player Model“</a> von octoprosxl (<a href="https://creativecommons.org/licenses/by/4.0/deed.de">CC BY 4.0</a>, verändert)</p></div>
 <div id="pv" hidden><div class="r"><button data-m="1" aria-label="Vorwärts">Vor</button><button data-m="-1" aria-label="Rückwärts">Zurück</button></div><span>Ziehen: umsehen. Tippen: Knöpfe, hacken oder schießen.</span><div class="r"><button id="mod" hidden>Mods</button><button id="lampe">Lampe</button><button id="aus">Ende</button></div></div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.158.0/examples/jsm/"}}</script>
 <script>addEventListener('error',()=>{document.getElementById('info').textContent||0;if(!window.bereit)document.getElementById('info').textContent='Das Spiel konnte nicht geladen werden. Bitte lade die Seite neu.'},true)</script>
