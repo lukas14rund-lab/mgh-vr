@@ -362,32 +362,85 @@ do
 			end
 		end
 	end
-	-- Unter jedem Stück Landstraße liegt ein breiterer Gehweg, höchstens ein paar Zentimeter tiefer
-	local fusswege, boeschungen, schlecht, abgetaucht, ortSchlecht = {}, 0, 0, 0, ""
-	for _, d in workspace.Stadt.Ueberland:GetChildren() do
-		if d.Name == "Fussweg" then table.insert(fusswege, { p = d.CFrame.Position, cf = d.CFrame:Inverse(), g = d.Size }) end
-		if d.Name == "Boeschung" then boeschungen += 1 end
-	end
-	for _, st in stuecke do
-		-- Etwas neben der Mitte messen, weil geteilte Gehwege dort ihre Naht haben
-		local mitte, best = (st.cf * roblox.CFrame.new(0, st.g.Y / 2, 0.3)).Position, math.huge
-		for _, f in fusswege do
-			if (f.p - st.p).Magnitude < 20 and f.g.X >= st.g.X + 6 then
-				local q = f.cf * mitte
-				if math.abs(q.X) < 0.5 and math.abs(q.Z) <= f.g.Z / 2 then
-					best = math.min(best, q.Y - f.g.Y / 2)
+	-- Quer über jede Landstraße laufen, vom Gras über Gehweg und Fahrbahn bis wieder ins Gras:
+	-- Der Boden darf nirgends springen und auf der Fahrbahn muss immer Asphalt oben liegen
+	local raster = {}
+	for _, ordner in { workspace.Stadt.Ueberland, workspace.Stadt.Gelaende, workspace.Stadt.Strassen } do
+		for _, d in ordner:GetChildren() do
+			local keil = d.ClassName == "WedgePart"
+			local rund = d.Name == "Kurve" or d.Name == "Fusswegkurve"
+			if (keil or rund or d.Name == "Strasse" or d.Name == "Fussweg" or d.Name == "Gehweg") and d.Transparency < 1 then
+				local cf, g = d.CFrame, d.Size
+				local p = cf.Position
+				local n = if keil or rund then cf.RightVector else cf.UpVector
+				local h = (if keil or rund then g.X else g.Y) / 2 * (if n.Y > 0 then 1 else -1)
+				local r, u, l = cf.RightVector, cf.UpVector, cf.LookVector
+				local e = {
+					art = if keil then 1 elseif rund then 2 else 0, name = d.Name, x = p.X, y = p.Y, z = p.Z,
+					ox = p.X + n.X * h, oy = p.Y + n.Y * h, oz = p.Z + n.Z * h, nx = n.X / n.Y, nz = n.Z / n.Y,
+					sx = g.X / 2, sy = g.Y / 2, sz = g.Z / 2, r = { r.X, r.Y, r.Z }, u = { u.X, u.Y, u.Z }, l = { l.X, l.Y, l.Z },
+				}
+				local wx = math.abs(r.X) * e.sx + math.abs(u.X) * e.sy + math.abs(l.X) * e.sz
+				local wz = math.abs(r.Z) * e.sx + math.abs(u.Z) * e.sy + math.abs(l.Z) * e.sz
+				for a = math.floor((p.X - wx) / 15), math.floor((p.X + wx) / 15) do
+					for b = math.floor((p.Z - wz) / 15), math.floor((p.Z + wz) / 15) do
+						local k = a * 10000 + b
+						raster[k] = raster[k] or {}
+						table.insert(raster[k], e)
+					end
 				end
 			end
 		end
-		-- Nur unter einer anderen Fahrbahn darf der Gehweg tiefer abtauchen
-		if best > 0.15 then abgetaucht += 1 end
-		if best < 0.02 or best > 0.6 then
-			schlecht += 1
-			ortSchlecht = `{best} bei {st.p}`
+	end
+	function bodenBei(x, z) -- global, der Bot-Test braucht das auch
+		local best, name = 0, "Wiese"
+		for _, e in raster[math.floor(x / 15) * 10000 + math.floor(z / 15)] or {} do
+			local y = e.oy - e.nx * (x - e.ox) - e.nz * (z - e.oz)
+			if y > best then
+				local a, b, c = x - e.x, y - e.y, z - e.z
+				local u = a * e.u[1] + b * e.u[2] + c * e.u[3]
+				local l = -(a * e.l[1] + b * e.l[2] + c * e.l[3])
+				local drauf
+				if e.art == 2 then
+					drauf = u * u + l * l < e.sy * e.sy
+				elseif e.art == 1 then
+					drauf = math.abs(u) <= e.sy + 0.003 and math.abs(l) <= e.sz + 0.003 and u / e.sy <= l / e.sz + 0.0005
+				else
+					drauf = math.abs(a * e.r[1] + b * e.r[2] + c * e.r[3]) <= e.sx and math.abs(l) <= e.sz
+				end
+				if drauf then best, name = y, e.name end
+			end
+		end
+		return best, name
+	end
+	local schritte, stufen, hoechsteStufe, ortStufe, ohneAsphalt, gehweg = 0, 0, 0, "", 0, 0
+	for _, st in stuecke do
+		local r, l = st.cf.RightVector, st.cf.LookVector
+		for _, v in { -0.4, 0, 0.4 } do
+			local x0, z0 = st.p.X + l.X * v * st.g.Z, st.p.Z + l.Z * v * st.g.Z
+			local davor, davorName
+			for u = -30, 30, 0.25 do
+				local x, z = x0 + r.X * u, z0 + r.Z * u
+				local y, name = bodenBei(x, z)
+				if davor then
+					schritte += 1
+					local stufe = math.abs(y - davor)
+					if stufe > 0.15 then stufen += 1 end
+					-- Zwischen Straße und Straße oder Gehweg zählt jede Kante
+					if stufe > hoechsteStufe and name ~= "Huegel" and name ~= "Boeschung" and davorName ~= "Huegel" and davorName ~= "Boeschung" then
+						hoechsteStufe, ortStufe = stufe, `{math.round(x)}/{math.round(z)} {davorName}-{name}`
+					end
+				end
+				if math.abs(u) < st.g.X / 2 - 1.5 and name ~= "Strasse" and name ~= "Fahrbahn" and name ~= "Kurve" then ohneAsphalt += 1 end
+				if string.find(name, "Fussweg") then gehweg += 1 end
+				davor, davorName = y, name
+			end
 		end
 	end
-	pruefe("Jede Landstraße hat Gehwege ohne Bordsteinkante", schlecht == 0 and abgetaucht < #stuecke * 0.1 and #fusswege > 500, `{schlecht}, abgetaucht {abgetaucht} von {#stuecke}, {ortSchlecht}`)
-	pruefe("Böschungen zur Wiese", boeschungen > #fusswege, boeschungen)
+	pruefe("Straßen und Gehwege ohne Kanten", hoechsteStufe < 0.15, `{hoechsteStufe} bei {ortStufe}`)
+	pruefe("Auch der Übergang zur Wiese ist glatt", stufen <= 5, `{stufen} von {schritte}`)
+	pruefe("Fahrbahn ist überall Asphalt", ohneAsphalt == 0, ohneAsphalt)
+	pruefe("Alle Landstraßen haben Gehwege", gehweg > schritte * 0.05, `{gehweg} von {schritte}`)
 	-- Hügel dürfen weder Strand noch Meer zudecken
 	local ueber = 0
 	for _, d in workspace.Stadt.Gelaende:GetChildren() do
@@ -595,14 +648,6 @@ do
 
 	-- Fünf Minuten fahren lassen und nachmessen, ob alle auf dem Asphalt bleiben
 	geh(V.new(0, 3, 0))
-	local strassen = {}
-	for _, ordner in { workspace.Stadt.Strassen, workspace.Stadt.Ueberland } do
-		for _, d in ordner:GetChildren() do
-			if d.Name == "Strasse" or d.Name == "Kurve" then
-				table.insert(strassen, { cf = d.CFrame:Inverse(), g = d.Size, p = d.CFrame.Position, rund = d.Name == "Kurve" })
-			end
-		end
-	end
 	local daneben, gemessen, strecke, ortDaneben = 0, 0, 0, ""
 	local wagen = Verkehr.wagen
 	for bild = 1, 3000 do
@@ -615,15 +660,10 @@ do
 				for _, s in { -1, 1 } do
 					local q = w.pos + V.new(-w.richtung.Z, 0, w.richtung.X) * s * (w.chassis.Size.X / 2)
 					local drauf = false
-					for _, st in strassen do
-						if math.abs(q.X - st.p.X) < 180 and math.abs(q.Z - st.p.Z) < 180 then
-							local o = st.cf * V.new(q.X, st.p.Y, q.Z)
-							if st.rund then
-								drauf = drauf or math.sqrt(o.Y ^ 2 + o.Z ^ 2) < st.g.Y / 2 + 0.5
-							else
-								drauf = drauf or (math.abs(o.X) < st.g.X / 2 + 0.5 and math.abs(o.Z) < st.g.Z / 2 + 0.5)
-							end
-						end
+					-- Ein halber Stud Spielraum in jede Richtung
+					for _, a in { V.new(0, 0, 0), V.new(0.35, 0, 0.35), V.new(-0.35, 0, 0.35), V.new(0.35, 0, -0.35), V.new(-0.35, 0, -0.35) } do
+						local _, name = bodenBei(q.X + a.X, q.Z + a.Z)
+						drauf = drauf or name == "Strasse" or name == "Fahrbahn"
 					end
 					gemessen += 1
 					if not drauf then

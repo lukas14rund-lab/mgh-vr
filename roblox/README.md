@@ -41,7 +41,7 @@ Fahrzeuge, Kleidung, Zuhause und Hilfe liegen auf den Tasten 1 bis 4. **M** öff
 - **45 Garagen** mit Autos zum Klauen
 - Liegt dein Auto auf dem Dach, dreht es sich nach 5 Sekunden von selbst um
 - Spieler, Bewohner und Passanten sind fest, man läuft nicht durch sie hindurch
-- Straßen, Kurven und Kreuzungen gehen ohne Lücken ineinander über
+- Straßen, Kurven und Kreuzungen gehen ohne Lücken ineinander über und haben keine Kanten
 - Gehwege ohne Bordstein an den Landstraßen, mit sanftem Übergang zur Wiese: Man kann überall runter- und rauffahren
 - Eine unsichtbare Grenze rund um die Insel
 - **6 Häuser**, die Miete bringen und Startpunkt werden

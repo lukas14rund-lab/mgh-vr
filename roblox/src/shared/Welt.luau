@@ -29,7 +29,7 @@ local LAND = {
 
 -- Hier bleibt es eben: x, z, Radius. Drumherum steigt das Gelände langsam an.
 local EBEN = {
-	{ 0, 0, 310 }, { -820, -620, 180 }, { 250, -900, 170 }, { 900, -560, 200 }, { 820, 60, 165 }, { 640, 620, 155 }, { -650, 560, 165 },
+	{ 0, 0, 345 }, { -820, -620, 180 }, { 250, -900, 170 }, { 900, -560, 200 }, { 820, 60, 165 }, { 640, 620, 155 }, { -650, 560, 165 },
 }
 local UEBERGANG = 240
 -- Gebiete werden erst flach gebaut und dann verschoben; nur wer direkt an seinem Platz baut, braucht die Höhe
@@ -481,107 +481,183 @@ local function vorhandeneStrasse(x: number, z: number): number?
 end
 
 -- Asphalt über der Wiese; der Gehweg liegt GEHWEG_TIEFER darunter
-local ASPHALT_HOCH = 0.14
-local GEHWEG_TIEFER = 0.07
+local ASPHALT_HOCH = 0.09
+local GEHWEG_TIEFER = 0.05
+local GEHWEG = 3.5
 -- Kehren des Serpentinenwegs: x, z, Radius
 local KEHREN = { { -645, -132, 34 }, { -757, -203, 40 }, { -654, -297, 40 }, { -730, -376, 40 } }
 local STEIGUNG = 0.15
-local KNICK = 0.3 -- so weit darf ein Straßenpunkt höchstens neben der geraden Linie seiner Nachbarn liegen
+local KNICK = 0.3 -- so weit darf ein Straßenpunkt höchstens unter der geraden Linie seiner Nachbarn liegen
 local function flachAbstand(a: Vector3, b: Vector3): number
 	return math.sqrt((a.X - b.X) ^ 2 + (a.Z - b.Z) ^ 2)
 end
 
--- Hebt die Punkte einer Straße so weit an, dass nirgends Gras durch den Asphalt schaut
-local function straessenhoehen(kurve: { Vector3 }, breite: number): { Vector3 }
-	local oben: { Vector3 } = {}
-	for i, p in kurve do
-		-- An Kreuzungen auf gleicher Höhe anschließen
-		oben[i] = Vector3.new(p.X, math.max(hoehe(p.X, p.Z) + ASPHALT_HOCH, vorhandeneStrasse(p.X, p.Z) or 0), p.Z)
+type Strasse = { name: string, kurve: { Vector3 }, breite: number, ring: boolean, oben: { Vector3 } }
+local strassen: { Strasse } = {}
+
+-- Kleinster Abstand zweier Strecken von oben gesehen
+local function streckenAbstand(a: Vector3, b: Vector3, c: Vector3, d: Vector3): number
+	local function zurStrecke(q: Vector3, u: Vector3, v: Vector3): number
+		local uv = v - u
+		return (q - u - uv * math.clamp((q - u):Dot(uv) / uv:Dot(uv), 0, 1)).Magnitude
 	end
-	for _ = 1, 6 do
-		local plus: { number } = {}
-		for i = 1, #oben - 1 do
-			local a, b = oben[i], oben[i + 1]
-			local lage = fahrbahnLage(a, b)
+	local function seite(u: Vector3, v: Vector3, q: Vector3): number
+		return (v.X - u.X) * (q.Z - u.Z) - (v.Z - u.Z) * (q.X - u.X)
+	end
+	if seite(a, b, c) * seite(a, b, d) < 0 and seite(c, d, a) * seite(c, d, b) < 0 then
+		return 0
+	end
+	return math.min(zurStrecke(a, c, d), zurStrecke(b, c, d), zurStrecke(c, a, b), zurStrecke(d, a, b))
+end
+
+-- Berechnet die Höhen aller Straßen gemeinsam. Punkte, an denen sich Straßen überdecken, bilden
+-- eine Gruppe mit einer einzigen Höhe: Dort ist alles waagerecht und es gibt keine Kante.
+local function berechneHoehen()
+	local gruppe: { number } = {}
+	local ort: { Vector3 } = {}
+	local start: { number } = {}
+	for i, w in strassen do
+		start[i] = #ort
+		for _, q in w.kurve do
+			table.insert(ort, q)
+			table.insert(gruppe, #ort)
+		end
+	end
+	local function kopf(i: number): number
+		while gruppe[i] ~= i do
+			gruppe[i] = gruppe[gruppe[i]]
+			i = gruppe[i]
+		end
+		return i
+	end
+	local function verbinde(a: number, b: number)
+		gruppe[kopf(a)] = kopf(b)
+	end
+	type Stueck = { i: number, j: number, w: number, nr: number, breite: number }
+	local stuecke: { Stueck } = {}
+	for i, w in strassen do
+		if w.ring then
+			verbinde(start[i] + 1, start[i] + #w.kurve)
+		end
+		for k = 1, #w.kurve - 1 do
+			table.insert(stuecke, { i = start[i] + k, j = start[i] + k + 1, w = i, nr = k, breite = w.breite })
+		end
+	end
+	for x, a in stuecke do
+		for y = x + 1, #stuecke do
+			local b = stuecke[y]
+			if a.w ~= b.w and flachAbstand(ort[a.i], ort[b.i]) < 100 then
+				if streckenAbstand(ort[a.i], ort[a.j], ort[b.i], ort[b.j]) < (a.breite + b.breite) / 2 + 2 * GEHWEG + 1 then
+					verbinde(a.i, a.j)
+					verbinde(b.i, b.j)
+					verbinde(a.i, b.i)
+				end
+			end
+		end
+	end
+	for _, k in KEHREN do
+		local erster: number? = nil
+		for i, q in ort do
+			if math.sqrt((q.X - k[1]) ^ 2 + (q.Z - k[2]) ^ 2) < k[3] then
+				verbinde(i, erster or i)
+				erster = erster or i
+			end
+		end
+	end
+	local anzahl: { [number]: number } = {}
+	local y: { [number]: number } = {}
+	local unten: { [number]: boolean } = {} -- am Stadtrand bleibt die Straße unten
+	for i, q in ort do
+		local g = kopf(i)
+		anzahl[g] = (anzahl[g] or 0) + 1
+		y[g] = math.max(y[g] or 0, hoehe(q.X, q.Z) + ASPHALT_HOCH)
+		unten[g] = unten[g] or math.max(math.abs(q.X), math.abs(q.Z)) < 176
+	end
+	for g in unten do
+		if unten[g] then
+			y[g] = ASPHALT_HOCH
+		end
+	end
+	local function hebe(i: number, d: number)
+		local g = kopf(i)
+		if not unten[g] then
+			y[g] += d
+		end
+	end
+	-- So weit anheben, dass nirgends Gras durch Asphalt oder Gehweg schaut
+	for _ = 1, 10 do
+		local plus: { [number]: number } = {}
+		for _, s in stuecke do
+			local a, b = ort[s.i], ort[s.j]
+			local ya, yb = y[kopf(s.i)], y[kopf(s.j)]
+			local quer = Vector3.new(a.Z - b.Z, 0, b.X - a.X).Unit
 			local fehlt = 0
-			for u = -0.5, 0.5, 0.25 do
-				for v = -0.5, 0.5, 0.125 do
-					local q = lage * Vector3.new(u * breite, 0, v * (b - a).Magnitude)
+			for u = -0.5, 0.5, 0.125 do
+				for v = -0.1, 1.1, 0.1 do
+					local q = a:Lerp(b, v) + quer * u * (s.breite + 2 * GEHWEG)
 					local h = hoehe(q.X, q.Z)
-					if h > 0.05 then
-						fehlt = math.max(fehlt, h + 0.18 - q.Y)
+					if h > 0.01 then
+						fehlt = math.max(fehlt, h + GEHWEG_TIEFER + 0.04 - (ya + (yb - ya) * math.clamp(v, 0, 1)))
 					end
 				end
 			end
-			plus[i] = math.max(plus[i] or 0, fehlt)
-			plus[i + 1] = math.max(plus[i + 1] or 0, fehlt)
-		end
-		for i, d in plus do
-			-- Am Stadtrand bleibt die Straße unten, dort hebt sich nur das andere Ende
-			if math.max(math.abs(oben[i].X), math.abs(oben[i].Z)) > 176 then
-				oben[i] += Vector3.new(0, d, 0)
+			for _, i in { s.i, s.j } do
+				local g = kopf(i)
+				plus[g] = math.max(plus[g] or 0, fehlt)
 			end
 		end
-	end
-	-- Senken glätten: nur durch Auffüllen, nie durch Abgraben
-	local n = #oben
-	local ring = flachAbstand(kurve[1], kurve[n]) < 1
-	-- An Kreuzungen bleibt die Höhe fest, damit alle Straßen dort zusammenpassen
-	local fest: { [number]: boolean } = {}
-	for i, q in oben do
-		for _, k in KREUZUNGEN do
-			fest[i] = fest[i] or math.sqrt((q.X - k[1]) ^ 2 + (q.Z - k[2]) ^ 2) < 45
+		for g, d in plus do
+			hebe(g, d)
 		end
 	end
-	-- Enge Kehren liegen ganz waagerecht, sonst verkanten sich die kurzen Stücke
-	for _, k in KEHREN do
-		local hoch = -math.huge
-		local drin: { number } = {}
-		for i, q in oben do
-			if math.sqrt((q.X - k[1]) ^ 2 + (q.Z - k[2]) ^ 2) < k[3] then
-				table.insert(drin, i)
-				hoch = math.max(hoch, q.Y)
-			end
-		end
-		for _, i in drin do
-			oben[i] = Vector3.new(oben[i].X, hoch, oben[i].Z)
-			fest[i] = true
-		end
+	-- Senken auffüllen und Steigung begrenzen: immer nur nach oben
+	local function nachbarn(i: number, w: Strasse, k: number): (number?, number?)
+		local n = #w.kurve
+		return if k > 1 then i - 1 elseif w.ring then i + n - 2 else nil, if k < n then i + 1 elseif w.ring then i - n + 2 else nil
 	end
-	-- Scharfe Kuppen einmal abrunden
-	for i = 2, n - 1 do
-		local knick = oben[i].Y - (oben[i - 1].Y + oben[i + 1].Y) / 2 - 0.8
-		if knick > 0 then
-			for _, j in { i - 1, i + 1 } do
-				if not fest[j] then
-					oben[j] += Vector3.new(0, knick, 0)
+	local function glaette(kuppen: boolean)
+		for _ = 1, 600 do
+			local ruhig = true
+			for x, w in strassen do
+				for k = 1, #w.kurve do
+					local i = start[x] + k
+					local g = kopf(i)
+					local v, h = nachbarn(i, w, k)
+					local fehlt = 0
+					for _, j in { v or i, h or i } do
+						fehlt = math.max(fehlt, y[kopf(j)] - STEIGUNG * flachAbstand(ort[j], ort[i]) - y[g])
+					end
+					if v and h and anzahl[g] == 1 then
+						local d1, d2 = flachAbstand(ort[v], ort[i]), flachAbstand(ort[i], ort[h])
+						local gerade = (y[kopf(v)] * d2 + y[kopf(h)] * d1) / (d1 + d2)
+						fehlt = math.max(fehlt, gerade - KNICK * math.min(1, (d1 + d2) / 48) - y[g])
+						if kuppen and y[g] - gerade > 0.8 then
+							for _, j in { v, h } do
+								if anzahl[kopf(j)] == 1 then
+									hebe(j, y[g] - gerade - 0.8)
+								end
+							end
+						end
+					end
+					if fehlt > 0.005 and not unten[g] then
+						hebe(i, fehlt)
+						ruhig = false
+					end
 				end
 			end
-		end
-	end
-	for _ = 1, 200 do
-		local ruhig = true
-		for i = if ring then 1 else 2, n - 1 do
-			local davor, danach = if i == 1 then n - 1 else i - 1, i + 1
-			-- Nach echter Länge gerechnet, denn in Kurven sind die Stücke viel kürzer
-			local d1, d2 = flachAbstand(oben[davor], oben[i]), flachAbstand(oben[i], oben[danach])
-			local gerade = (oben[davor].Y * d2 + oben[danach].Y * d1) / math.max(d1 + d2, 0.01)
-			local fehlt = gerade - KNICK * math.min(1, (d1 + d2) / 48) - oben[i].Y
-			-- Nirgends steiler als STEIGUNG
-			fehlt = math.max(fehlt, oben[davor].Y - STEIGUNG * d1 - oben[i].Y, oben[danach].Y - STEIGUNG * d2 - oben[i].Y)
-			if fehlt > 0.01 and not fest[i] then
-				oben[i] += Vector3.new(0, fehlt, 0)
-				ruhig = false
+			if ruhig or kuppen then
+				break
 			end
 		end
-		if ring then
-			oben[n] = Vector3.new(oben[n].X, oben[1].Y, oben[n].Z)
-		end
-		if ruhig then
-			break
+	end
+	glaette(true)
+	glaette(false)
+	for x, w in strassen do
+		w.oben = {}
+		for k, q in w.kurve do
+			w.oben[k] = Vector3.new(q.X, y[kopf(start[x] + k)], q.Z)
 		end
 	end
-	return oben
 end
 
 local wege: { [string]: { Vector3 } } = {}
@@ -599,188 +675,190 @@ local function strassenAbstand(x: number, z: number, ohne: string?): number
 	return best
 end
 
--- Legt eine geschwungene Straße durch die Punkte (Catmull-Rom-Kurve)
-local GEHWEG = 3.5
-type Rand = { lage: CFrame, breite: number, laenge: number }
-local raender: { Rand } = {} -- Gehwege und Böschungen
+-- Rechtwinkliges Dreieck als Keil: rechter Winkel bei "fuss", die Dicke geht nach unten
+local function keil(name: string, spitze: Vector3, fuss: Vector3, ende: Vector3, farbe: Color3, material: Enum.Material, dicke: number)
+	local hoch, tief = spitze - fuss, fuss - ende
+	if hoch.Magnitude < 0.05 or tief.Magnitude < 0.05 then
+		return
+	end
+	local y, z = hoch.Unit, tief.Unit
+	local x = y:Cross(z)
+	teil(name, Vector3.new(dicke, hoch.Magnitude, tief.Magnitude), ausAchsen((spitze + ende) / 2 - x * (if x.Y > 0 then dicke / 2 else -dicke / 2), x, y, z), farbe, material, "WedgePart").CastShadow = false
+end
+
+-- Beliebiges Dreieck aus zwei Keilen
+local function dreieckflaeche(name: string, a: Vector3, b: Vector3, c: Vector3, farbe: Color3, material: Enum.Material, dicke: number)
+	-- Längste Seite nach unten drehen, dann in zwei rechtwinklige Dreiecke teilen
+	local ab, bc, ca = (b - a).Magnitude, (c - b).Magnitude, (a - c).Magnitude
+	if bc >= ab and bc >= ca then
+		a, b, c = b, c, a
+	elseif ca >= ab and ca >= bc then
+		a, b, c = c, a, b
+	end
+	local seite = (b - a).Unit
+	local fuss = a + seite * (c - a):Dot(seite)
+	keil(name, c, fuss, a, farbe, material, dicke)
+	keil(name, c, fuss, b, farbe, material, dicke)
+end
+
+type Dreieck = { a: Vector3, b: Vector3, c: Vector3 }
+local raender: { Dreieck } = {} -- Gehwege und Böschungen, für die Höhe darauf
+
+-- Viereck a-b-c-d (reihum). Nachbarn mit denselben Eckpunkten schließen ohne Stufe an.
+local function viereck(name: string, a: Vector3, b: Vector3, c: Vector3, d: Vector3, farbe: Color3, material: Enum.Material, dicke: number)
+	if (a - c).Magnitude > (b - d).Magnitude then
+		a, b, c, d = b, c, d, a
+	end
+	dreieckflaeche(name, a, b, c, farbe, material, dicke)
+	dreieckflaeche(name, a, c, d, farbe, material, dicke)
+end
+
+local function merke(a: Vector3, b: Vector3, c: Vector3, d: Vector3)
+	table.insert(raender, { a = a, b = b, c = c })
+	table.insert(raender, { a = a, b = c, c = d })
+end
 
 -- Höhe, auf der man an dieser Stelle steht: Wiese, Straße, Gehweg oder Böschung
 local function standflaeche(x: number, z: number): number
 	local best = math.max(hoehe(x, z), vorhandeneStrasse(x, z) or 0)
 	for _, r in raender do
-		local n, o = r.lage.UpVector, r.lage.Position
-		if math.abs(o.X - x) < 40 and math.abs(o.Z - z) < 40 then
-			local y = o.Y - (n.X * (x - o.X) + n.Z * (z - o.Z)) / n.Y
-			local q = r.lage:PointToObjectSpace(Vector3.new(x, y, z))
-			if math.abs(q.X) <= r.breite / 2 and math.abs(q.Z) <= r.laenge / 2 then
-				best = math.max(best, y)
+		local a, b, c = r.a, r.b, r.c
+		if math.abs(a.X - x) < 60 and math.abs(a.Z - z) < 60 then
+			local n = (b.Z - c.Z) * (a.X - c.X) + (c.X - b.X) * (a.Z - c.Z)
+			if math.abs(n) > 0.001 then
+				local u = ((b.Z - c.Z) * (x - c.X) + (c.X - b.X) * (z - c.Z)) / n
+				local v = ((c.Z - a.Z) * (x - c.X) + (a.X - c.X) * (z - c.Z)) / n
+				if u >= 0 and v >= 0 and u + v <= 1 then
+					best = math.max(best, u * a.Y + v * b.Y + (1 - u - v) * c.Y)
+				end
 			end
 		end
 	end
 	return best
 end
 
--- Liegt der Punkt auf einer anderen Straße samt Gehweg (oder in der Stadt)?
-local function aufFahrbahn(x: number, z: number, ausser: Abschnitt): boolean
-	if math.max(math.abs(x), math.abs(z)) < 175 then
-		return true
-	end
-	for _, s in abschnitte do
-		local o = s.oben.Position
-		-- Gleich hohe Stücke derselben Straße stören nicht: Die Böschung verschwindet darunter
-		local stoert = s ~= ausser and (s.weg ~= ausser.weg or math.abs(o.Y - ausser.oben.Y) > 0.15)
-		if stoert and math.abs(o.X - x) < 40 and math.abs(o.Z - z) < 40 then
-			local q = s.oben:PointToObjectSpace(Vector3.new(x, o.Y, z))
-			if math.abs(q.X) < s.breite / 2 + GEHWEG - 0.4 and math.abs(q.Z) < (s.b - s.a).Magnitude / 2 then
-				return true
-			end
-		end
-	end
-	return false
-end
-
--- Runde Scheibe an einem Knick: schließt die Lücke zwischen zwei Stücken
-local function scheibe(name: string, lage: CFrame, durchmesser: number, tiefer: number, farbe: Color3, material: Enum.Material)
-	-- So tief setzen, dass sie nirgends über eine Fahrbahn ragt
-	local ragt = 0
-	for _, s in abschnitte do
-		local rel = s.oben:Inverse() * lage
-		if (s.oben.Position - lage.Position).Magnitude < 50 then
-			for w = 0, 23 do
-				for _, f in { 0.5, 1 } do
-					local q = rel * Vector3.new(math.cos(w * math.pi / 12) * f * durchmesser / 2, 0, math.sin(w * math.pi / 12) * f * durchmesser / 2)
-					if math.abs(q.X) <= s.breite / 2 and math.abs(q.Z) <= (s.b - s.a).Magnitude / 2 then
-						ragt = math.max(ragt, q.Y)
-					end
-				end
-			end
-		end
-	end
-	local dicke = if lage.Y > 0.3 then 5 else 0.4
-	local k = saeule(name, dicke, durchmesser, Vector3.zero, farbe, material)
-	k.CFrame = lage * CFrame.new(0, -dicke / 2 - tiefer - ragt, 0) * AUFRECHT
-	k.CastShadow = false
-end
-
--- Um wie viel ein Stück Gehweg über die Fahrbahn einer anderen Straße ragen würde
-local function ragtAuf(eigen: Abschnitt, weg: CFrame, z: number, laenge: number): number
-	local ragt = 0
-	local halb = eigen.breite / 2 + GEHWEG
-	for _, s in abschnitte do
-		if s ~= eigen and (s.oben.Position - weg.Position).Magnitude < 50 then
-			local rel = s.oben:Inverse() * weg
-			for u = -1, 1, 0.125 do
-				for v = -0.5, 0.5, 0.125 do
-					local q = rel * Vector3.new(u * halb, 0, z + v * laenge)
-					if math.abs(q.X) <= s.breite / 2 and math.abs(q.Z) <= (s.b - s.a).Magnitude / 2 then
-						ragt = math.max(ragt, q.Y + 0.02)
-					end
-				end
-			end
-		end
-	end
-	return ragt
-end
-
--- Baut zu allen Landstraßen Gehwege und Böschungen. Der Gehweg ist eine breitere Bahn unter
--- dem Asphalt. An Kreuzungen verschwindet er dadurch von selbst unter der anderen Straße.
-local function baueRaender()
+-- Baut alle Landstraßen mit Gehweg und Böschung aus Vierecken. Nachbarstücke teilen sich ihre
+-- Eckpunkte, deshalb gibt es weder Lücken noch Kanten.
+local function baueStrassen()
 	local BETONGRAU = rgb(176, 172, 164)
-	for nr, s in abschnitte do
-		local lang = (s.b - s.a).Magnitude
-		local ganz = s.breite + 2 * GEHWEG
-		local dicke = if s.oben.Y > 0.3 then 5 else 0.4
-		local anfang, ende = s.oben * Vector3.new(0, 0, lang / 2), s.oben * Vector3.new(0, 0, -lang / 2)
-		-- Am Stadtrand etwas tiefer, damit der Gehweg unter der Stadtstraße verschwindet
-		local tiefer = GEHWEG_TIEFER
-		for _, q in { anfang, ende } do
-			if math.max(math.abs(q.X), math.abs(q.Z)) < 176 then
-				tiefer = math.max(tiefer, q.Y - 0.03)
-			end
+	local RUNTER = Vector3.new(0, GEHWEG_TIEFER, 0)
+	for wnr, w in strassen do
+		local oben, n = w.oben, #w.oben
+		local ganz = w.breite / 2 + GEHWEG
+		-- Straßen am selben Ort liegen Haaresbreiten auseinander, damit nichts flimmert
+		local fein = Vector3.new(0, wnr % 5 * 0.002, 0)
+		local function richtung(k: number): Vector3
+			local d = oben[k + 1] - oben[k]
+			return Vector3.new(d.X, 0, d.Z).Unit
 		end
-		local weg = s.oben * CFrame.new(0, -tiefer - (nr % 2) * 0.006, 0)
-		local function bahn(z: number, laenge: number, runter: number)
-			teil("Fussweg", Vector3.new(ganz, dicke, laenge), weg * CFrame.new(0, -dicke / 2 - runter, z), BETONGRAU, M.Concrete).CastShadow = false
+		-- An jedem Punkt die Richtung quer zur Straße, in Kurven auf Gehrung
+		local quer: { Vector3 } = {}
+		for k = 1, n do
+			local r1 = if k > 1 then richtung(k - 1) elseif w.ring then richtung(n - 1) else richtung(1)
+			local r2 = if k < n then richtung(k) elseif w.ring then richtung(1) else richtung(n - 1)
+			local mitte = (r1 + r2).Unit
+			quer[k] = Vector3.new(-mitte.Z, 0, mitte.X) / math.max(0.6, mitte:Dot(r1))
 		end
-		if ragtAuf(s, weg, 0, lang) <= 0 then
-			bahn(0, lang + 0.1, 0)
-		else
-			-- Liegt eine andere Fahrbahn hier etwas tiefer, taucht nur das betroffene Stück darunter ab
-			local stuecke = math.max(2, math.ceil(lang / 4))
-			for i = 1, stuecke do
-				local z = ((i - 0.5) / stuecke - 0.5) * lang
-				bahn(z, lang / stuecke + 0.1, math.max(0, ragtAuf(s, weg, z, lang / stuecke)))
-			end
-		end
-		table.insert(raender, { lage = weg, breite = ganz, laenge = lang })
-
-		-- Knick am Anfang des Stücks: Lage in der Mitte zwischen beiden Richtungen
-		local davor, danach = abschnitte[nr - 1], abschnitte[nr + 1]
-		local vor = s.oben.LookVector
-		if davor and davor.weg == s.weg then
-			vor = (vor + davor.oben.LookVector).Unit
-		end
-		local naht = fahrbahnLage(anfang - vor, anfang + vor)
-		scheibe("Kurve", naht, s.breite, 0.007, ASPHALT, M.Asphalt)
-		scheibe("Fusswegkurve", naht, ganz, tiefer + 0.012, BETONGRAU, M.Concrete)
-		if not danach or danach.weg ~= s.weg then
-			local schluss = fahrbahnLage(ende - s.oben.LookVector, ende + s.oben.LookVector)
-			scheibe("Kurve", schluss, s.breite, 0.007, ASPHALT, M.Asphalt)
-			scheibe("Fusswegkurve", schluss, ganz, tiefer + 0.012, BETONGRAU, M.Concrete)
-		end
-
-		for _, seite in { -1, 1 } do
-			-- In Kurven ist der äußere Rand länger als die Fahrbahn
-			local extra = 0
-			for _, nachbar in { davor, danach } do
-				if nachbar and nachbar.weg == s.weg then
-					extra = math.max(extra, math.acos(math.clamp(nachbar.oben.LookVector:Dot(s.oben.LookVector), -1, 1)))
-				end
-			end
-			local gesamt = lang + ganz * math.tan(math.min(extra, 1) / 2) + 0.4
-			local function boeschung(mitteZ: number, laenge: number): boolean
-				local innen = weg * Vector3.new(seite * ganz / 2, 0, mitteZ)
-				local quer = s.oben.RightVector * seite
-				for _, dz in { -0.45, 0, 0.45 } do
-					local q = innen + quer * 0.8 + s.oben.LookVector * dz * laenge
-					if aufFahrbahn(q.X, q.Z, s) then
-						return false
-					end
-				end
-				-- Höchstens 1 zu 4 steil, endet knapp unter der Wiese
+		-- Außenkante der Böschung an jedem Punkt, je Seite
+		local rand: { [number]: { Vector3 } } = { [-1] = {}, [1] = {} }
+		for seite, liste in rand do
+			for k = 1, n do
+				local innen = oben[k] - RUNTER + quer[k] * ganz * seite
+				local weg = quer[k].Unit * seite
 				local weit = 2.5
-				for _ = 1, 12 do
-					local q = innen + quer * weit
+				for _ = 1, 14 do
+					local q = innen + weg * weit
+					-- Höchstens 1 zu 4 steil
 					if (innen.Y - hoehe(q.X, q.Z)) / weit <= 0.25 then
 						break
 					end
 					weit += 2
 				end
-				local aussen = innen + quer * weit
-				-- Tiefster Boden entlang der Außenkante, damit nirgends eine Stufe bleibt
-				local tief = math.huge
-				for _, dz in { -0.5, 0, 0.5 } do
-					local q = aussen + s.oben.LookVector * dz * laenge
-					tief = math.min(tief, hoehe(q.X, q.Z) - (q.Y - aussen.Y))
-				end
-				aussen = Vector3.new(aussen.X, math.min(tief - 0.08, innen.Y), aussen.Z)
-				-- Genau parallel zum Gehweg, sonst klafft am Hang ein Spalt
-				local laengs = s.oben.LookVector
-				local rechts = (aussen - innen) * seite
-				rechts = (rechts - laengs * rechts:Dot(laengs)).Unit
-				local auf = rechts:Cross(laengs).Unit
-				local lage = ausAchsen((innen + aussen) / 2 - Vector3.new(0, 0.01, 0), rechts, auf, -laengs)
-				local breite = (aussen - innen).Magnitude + 0.3
-				local rampe = teil("Boeschung", Vector3.new(breite, 1.5, laenge), lage * CFrame.new(0, -0.75, 0), GRAS:Lerp(rgb(140, 170, 92), math.clamp(innen.Y / 45, 0, 1)), M.LeafyGrass)
-				rampe.CastShadow = false
-				table.insert(raender, { lage = lage, breite = breite, laenge = laenge })
-				return true
+				local q = innen + weg * weit
+				liste[k] = Vector3.new(q.X, math.min(hoehe(q.X, q.Z) - 0.05, innen.Y), q.Z)
 			end
-			if not boeschung(0, gesamt) then
-				-- Nahe einer Kreuzung in kurzen Stücken so weit wie möglich heranbauen
-				local stuecke = math.max(2, math.ceil(lang / 5))
-				for i = 1, stuecke do
-					boeschung(((i - 0.5) / stuecke - 0.5) * lang, lang / stuecke + 0.3)
+			-- So tief setzen, dass zwischen den Punkten keine Stufe zur Wiese bleibt
+			-- und die Böschung nirgends aus einer anderen Straße schaut
+			local nahe: { { Abschnitt } } = {}
+			for k = 1, n - 1 do
+				nahe[k] = {}
+				for _, s in abschnitte do
+					if s.weg ~= w.name and flachAbstand(s.oben.Position, (oben[k] + oben[k + 1]) / 2) < 75 then
+						table.insert(nahe[k], s)
+					end
+				end
+			end
+			for _ = 1, 3 do
+				local tiefer: { number } = {}
+				for k = 1, n - 1 do
+					local i1, i2 = oben[k] - RUNTER + quer[k] * ganz * seite, oben[k + 1] - RUNTER + quer[k + 1] * ganz * seite
+					local fehlt = 0
+					for v = 0, 1, 0.125 do
+						local a = liste[k]:Lerp(liste[k + 1], v)
+						fehlt = math.max(fehlt, a.Y - hoehe(a.X, a.Z) + 0.03)
+						for u = 0.25, 1, 0.25 do
+							local q = i1:Lerp(i2, v):Lerp(a, u)
+							for _, s in nahe[k] do
+								local o = s.oben.Position
+								if math.abs(o.X - q.X) < 40 and math.abs(o.Z - q.Z) < 40 then
+									local l = s.oben:PointToObjectSpace(q)
+									if math.abs(l.X) < s.breite / 2 + GEHWEG and math.abs(l.Z) < (s.b - s.a).Magnitude / 2 then
+										fehlt = math.max(fehlt, (l.Y + GEHWEG_TIEFER + 0.03) / u)
+									end
+								end
+							end
+						end
+					end
+					tiefer[k] = math.max(tiefer[k] or 0, fehlt)
+					tiefer[k + 1] = math.max(tiefer[k + 1] or 0, fehlt)
+				end
+				if w.ring then
+					tiefer[1] = math.max(tiefer[1], tiefer[n])
+					tiefer[n] = tiefer[1]
+				end
+				for k, d in tiefer do
+					liste[k] -= Vector3.new(0, math.min(d, 6), 0)
+				end
+			end
+		end
+		for k = 1, n - 1 do
+			local a, b = oben[k] + fein, oben[k + 1] + fein
+			local q1, q2 = quer[k], quer[k + 1]
+			local h = w.breite / 2
+			local lage = fahrbahnLage(oben[k], oben[k + 1])
+			local laenge = (b - a).Magnitude
+			local tief = if a.Y > 0.3 or b.Y > 0.3 then 5 else 0.4
+			viereck("Fahrbahn", a - q1 * h, a + q1 * h, b + q2 * h, b - q2 * h, ASPHALT, M.Asphalt, tief)
+			local d = RUNTER + fein * 2
+			local links, rechts = ((b - q2 * h) - (a - q1 * h)).Magnitude, ((b + q2 * h) - (a + q1 * h)).Magnitude
+			if math.abs(b.Y - a.Y) * math.abs(links - rechts) / (links + rechts) > 0.03 then
+				-- Steile Kurve: Eine durchgehende Bahn würde sich durch den Asphalt wölben
+				for _, x in { -1, 1 } do
+					viereck("Fussweg", a + q1 * h * x - d, a + q1 * ganz * x - d, b + q2 * ganz * x - d, b + q2 * h * x - d, BETONGRAU, M.Concrete, tief)
+				end
+			else
+				viereck("Fussweg", a - q1 * ganz - d, a + q1 * ganz - d, b + q2 * ganz - d, b - q2 * ganz - d, BETONGRAU, M.Concrete, tief)
+			end
+			-- Unsichtbare Platte: Karte und Prüfungen lesen daran den Straßenverlauf ab
+			local spur = teil("Strasse", Vector3.new(w.breite, 0.4, laenge), lage * CFrame.new(0, -0.2, 0), ASPHALT, M.Asphalt)
+			spur.Transparency = 1
+			spur.CanCollide = false
+			spur.CanQuery = false
+			spur.CanTouch = false
+			spur.CastShadow = false
+			for seite, liste in rand do
+				local i1, i2 = oben[k] - RUNTER + q1 * ganz * seite, oben[k + 1] - RUNTER + q2 * ganz * seite
+				merke(oben[k] - RUNTER, i1, i2, oben[k + 1] - RUNTER)
+				-- In der Ebene liegt der Gehweg schon auf der Wiese auf
+				local hoch = 0
+				for v = 0, 1, 0.25 do
+					local q = i1:Lerp(i2, v)
+					hoch = math.max(hoch, q.Y - hoehe(q.X, q.Z))
+				end
+				if hoch > 0.07 then
+					local u = Vector3.new(0, 0.01, 0)
+					viereck("Boeschung", i1 - u, i2 - u, liste[k + 1], liste[k], GRAS:Lerp(rgb(140, 170, 92), math.clamp(i1.Y / 45, 0, 1)), M.LeafyGrass, 1.5)
+					merke(i1, i2, liste[k + 1], liste[k])
 				end
 			end
 		end
@@ -796,6 +874,7 @@ local function insNetz(name: string, punkte: { Vector3 })
 	table.insert(netzText, { name = name, text = table.concat(stellen, ";") })
 end
 
+-- Plant eine geschwungene Straße durch die Punkte (Catmull-Rom-Kurve)
 local function strasse(name: string, punkte: { { number } }, breite: number, rundweg: boolean?)
 	local n = #punkte
 	local function p(i: number): Vector3
@@ -826,23 +905,21 @@ local function strasse(name: string, punkte: { { number } }, breite: number, run
 	end
 	table.insert(kurve, if rundweg then p(1) else p(n))
 	wege[name] = kurve
-	-- Die Gehwege liegen auf gleicher Höhe, also zählt ihre Breite mit
-	local oben = straessenhoehen(kurve, breite + 2 * GEHWEG)
-	-- Sackgassen bleiben frei von Bot-Autos
-	if breite >= 20 then
-		insNetz(name, oben)
+	table.insert(strassen, { name = name, kurve = kurve, breite = breite, ring = rundweg == true, oben = {} :: { Vector3 } })
+end
+
+local function legeStrassen()
+	berechneHoehen()
+	for _, w in strassen do
+		-- Sackgassen bleiben frei von Bot-Autos
+		if w.breite >= 20 then
+			insNetz(w.name, w.oben)
+		end
+		for i = 1, #w.kurve - 1 do
+			table.insert(abschnitte, { a = w.kurve[i], b = w.kurve[i + 1], weg = w.name, oben = fahrbahnLage(w.oben[i], w.oben[i + 1]), breite = w.breite })
+		end
 	end
-	for i = 1, #kurve - 1 do
-		table.insert(abschnitte, { a = kurve[i], b = kurve[i + 1], weg = name, oben = fahrbahnLage(oben[i], oben[i + 1]), breite = breite })
-	end
-	for i = 1, #kurve - 1 do
-		local a, b = oben[i], oben[i + 1]
-		-- Winzige Höhenunterschiede, damit überlappende Stücke nicht flimmern
-		local lage = fahrbahnLage(a, b)
-		local dicke = if hoehe((a.X + b.X) / 2, (a.Z + b.Z) / 2) > 0.1 then 5 else 0.4
-		local laenge = (b - a).Magnitude
-		teil("Strasse", Vector3.new(breite, dicke, laenge * 1.02 + 0.5), lage * CFrame.new(0, -dicke / 2 + (i % 2) * 0.008, 0), ASPHALT, M.Asphalt)
-	end
+	baueStrassen()
 end
 
 -- Stelle am Weg: anteil 0..1, seitlich versetzt (positiv = rechts), Blick zur Straße
@@ -924,6 +1001,7 @@ function Welt.baue(): Folder
 	table.clear(wege)
 	table.clear(lampenOrte)
 	table.clear(raender)
+	table.clear(strassen)
 	table.clear(netzText)
 	saat = 20261
 	aufKarte = true
@@ -1035,44 +1113,10 @@ function Welt.baue(): Folder
 	mitGelaende = true
 	-- Hügel aus Dreiecken, die lückenlos aneinanderstoßen
 	gruppe("Gelaende")
-	local function keil(spitze: Vector3, fuss: Vector3, ende: Vector3, farbe: Color3)
-		-- Rechtwinkliges Dreieck: rechter Winkel bei "fuss"
-		local hoch, tief = spitze - fuss, fuss - ende
-		if hoch.Magnitude < 0.05 or tief.Magnitude < 0.05 then
-			return
-		end
-		local y, z = hoch.Unit, tief.Unit
-		local x = y:Cross(z)
-		local p = Instance.new("WedgePart")
-		p.Name = "Huegel"
-		p.Size = Vector3.new(6, hoch.Magnitude, tief.Magnitude)
-		-- Die Dicke geht immer nach unten
-		p.CFrame = ausAchsen((spitze + ende) / 2 - x * (if x.Y > 0 then 3 else -3), x, y, z)
-		p.Anchored = true
-		p.CastShadow = false
-		p.Color = farbe
-		p.Material = M.LeafyGrass
-		p.TopSurface = Enum.SurfaceType.Smooth
-		p.BottomSurface = Enum.SurfaceType.Smooth
-		p.Parent = ordner
-	end
 	local function dreieck(a: Vector3, b: Vector3, c: Vector3)
-		local h = math.max(a.Y, b.Y, c.Y)
-		if h < 0.1 then
-			return -- hier reicht die flache Wiese
+		if math.max(a.Y, b.Y, c.Y) >= 0.1 then -- sonst reicht die flache Wiese
+			dreieckflaeche("Huegel", a, b, c, GRAS:Lerp(rgb(140, 170, 92), (a.Y + b.Y + c.Y) / 135), M.LeafyGrass, 6)
 		end
-		-- Längste Seite nach unten drehen, dann in zwei rechtwinklige Dreiecke teilen
-		local ab, bc, ca = (b - a).Magnitude, (c - b).Magnitude, (a - c).Magnitude
-		if bc >= ab and bc >= ca then
-			a, b, c = b, c, a
-		elseif ca >= ab and ca >= bc then
-			a, b, c = c, a, b
-		end
-		local seite = (b - a).Unit
-		local fuss = a + seite * (c - a):Dot(seite)
-		local farbe = GRAS:Lerp(rgb(140, 170, 92), (a.Y + b.Y + c.Y) / 135)
-		keil(c, fuss, a, farbe)
-		keil(c, fuss, b, farbe)
 	end
 	for i = -25, 25 do
 		for k = -25, 25 do
@@ -1110,11 +1154,13 @@ function Welt.baue(): Folder
 		{ -700, -30 }, { -640, -115 }, { -655, -148 }, { -745, -172 }, { -772, -203 }, { -745, -234 }, { -668, -265 }, { -641, -297 }, { -668, -328 },
 		{ -718, -346 }, { -743, -376 }, { -715, -406 }, { -600, -425 }, { -480, -480 },
 	}, 23)
-	baueRaender()
+	legeStrassen()
 	for _, s in abschnitte do
 		local m = (s.a + s.b) / 2
-		if strassenAbstand(m.X, m.Z, s.weg) > 26 then
-			local l = teil("Linie", Vector3.new(0.7, 0.1, 11), s.oben * CFrame.new(0, -0.01, 0), rgb(225, 225, 220))
+		-- In kurzen steilen Kurvenstücken würde der gerade Strich im Asphalt stecken
+		local steil = (s.b - s.a).Magnitude < 20 and math.abs(s.oben.LookVector.Y) > 0.08
+		if not steil and strassenAbstand(m.X, m.Z, s.weg) > 26 then
+			local l = teil("Linie", Vector3.new(0.7, 0.1, math.min(11, (s.b - s.a).Magnitude * 0.7)), s.oben * CFrame.new(0, 0.02, 0), rgb(225, 225, 220))
 			l.CanCollide = false
 			l.CastShadow = false
 		end
@@ -1666,11 +1712,32 @@ function Welt.baue(): Folder
 		g("Garagenwand", Vector3.new(11, 9, 0.8), 0, 4.5, 8.6, wand, M.Plaster)
 		g("Garagentor", Vector3.new(11, 1.2, 0.8), 0, 8.4, -8.6, WEISS, M.Metal) -- hochgeklappt
 		g("Dach", Vector3.new(13.4, 0.8, 19.4), 0, 9.4, 0, dachfarbe, M.Concrete)
-		local von, nach = basis * Vector3.new(0, 0, -9.8), Vector3.new(ende.X, yEnde - 0.02, ende.Z)
-		local vor = (nach - von).Unit
-		local rechts = (dreh * Vector3.xAxis)
-		local auf = rechts:Cross(vor).Unit
-		teil("Einfahrt", Vector3.new(10, 2, (nach - von).Magnitude), ausAchsen((von + nach) / 2 - auf, rechts, auf, -vor), rgb(150, 148, 142), M.Concrete)
+		-- Die Ecken an der Straße folgen genau dem Gehweg, auch wenn der bergauf geht
+		local rechts = dreh * Vector3.xAxis
+		local von = basis * Vector3.new(0, 0, -9.8)
+		local function anschluss(x: number): Vector3
+			local q = Vector3.new(ende.X, 0, ende.Z) + rechts * x
+			return q + Vector3.new(0, standflaeche(q.X, q.Z) - 0.02, 0)
+		end
+		local nachLinks, nachRechts = anschluss(-5), anschluss(5)
+		viereck("Einfahrt", von - rechts * 5, von + rechts * 5, nachRechts, nachLinks, rgb(150, 148, 142), M.Concrete, 2)
+		-- Seitlich sanft auf die Wiese hinunter
+		for _, x in { -1, 1 } do
+			local i1, i2 = von + rechts * 5 * x, if x < 0 then nachLinks else nachRechts
+			local function aussen(q: Vector3): Vector3
+				-- Direkt an der Garage schmal, damit dort keine Stirnseite vorsteht
+				local weit = if q == i1 then 1.4 else math.clamp((q.Y - hoehe(q.X, q.Z)) * 4, 1.5, 7)
+				local e = q + rechts * weit * x
+				return Vector3.new(e.X, math.min(hoehe(e.X, e.Z) - 0.05, q.Y), e.Z)
+			end
+			local u = Vector3.new(0, 0.02, 0)
+			for i = 0, 2 do
+				local p1, p2 = i1:Lerp(i2, i / 3), i1:Lerp(i2, (i + 1) / 3)
+				if math.max(p1.Y - hoehe(p1.X, p1.Z), p2.Y - hoehe(p2.X, p2.Z)) > 0.15 then
+					viereck("Boeschung", p1 - u, p2 - u, aussen(p2), aussen(p1), GRAS:Lerp(rgb(140, 170, 92), math.clamp(p1.Y / 45, 0, 1)), M.LeafyGrass, 1.5)
+				end
+			end
+		end
 		punkt("Garagenplatz", Vector3.zero).CFrame = basis
 		table.insert(belegt, { x = mitte.X, z = mitte.Z, r = 9, gruppe = "" })
 		table.insert(belegt, { x = halb.X, z = halb.Z, r = 7, gruppe = "" })
