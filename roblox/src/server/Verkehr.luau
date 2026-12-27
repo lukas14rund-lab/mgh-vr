@@ -28,14 +28,22 @@ local function flach(v: Vector3): Vector3
 	return Vector3.new(v.X, 0, v.Z)
 end
 
-local function knotenBei(pos: Vector3): number
+-- Punkte derselben Straße dürfen in Kurven eng liegen, sonst kürzen die Autos über die Wiese ab.
+-- Nur fremde Straßen werden an Kreuzungen zusammengefasst.
+local function knotenBei(pos: Vector3, eigene: { [number]: boolean }): number
+	local best, nah = 0, math.huge
 	for i, k in netz do
-		if flach(k.pos - pos).Magnitude < 13 then
-			return i
+		local weit = flach(k.pos - pos).Magnitude
+		if weit < (if eigene[i] then 6 else 13) and weit < nah then
+			best, nah = i, weit
 		end
+	end
+	if best > 0 then
+		return best
 	end
 	local neu: Knoten = { pos = pos, nachbarn = {} }
 	table.insert(netz, neu)
+	eigene[#netz] = true
 	return #netz
 end
 
@@ -44,9 +52,10 @@ local function ladeNetz()
 	local wege = workspace:WaitForChild("Stadt"):WaitForChild("Verkehrsnetz")
 	for _, weg in wege:GetChildren() do
 		local davor: number? = nil
+		local eigene: { [number]: boolean } = {}
 		for _, stelle in string.split((weg :: StringValue).Value, ";") do
 			local z = string.split(stelle, ",")
-			local nr = knotenBei(Vector3.new(tonumber(z[1]) or 0, tonumber(z[2]) or 0, tonumber(z[3]) or 0))
+			local nr = knotenBei(Vector3.new(tonumber(z[1]) or 0, tonumber(z[2]) or 0, tonumber(z[3]) or 0), eigene)
 			if davor and davor ~= nr and not table.find(netz[davor].nachbarn, nr) then
 				table.insert(netz[davor].nachbarn, nr)
 				table.insert(netz[nr].nachbarn, davor)
@@ -96,7 +105,7 @@ local function plane(w: Wagen)
 	-- Schnittpunkt der beiden rechten Fahrspuren
 	local ecke = b + (r1 + r2) * (SPUR / math.max(0.6, 1 + r1:Dot(r2)))
 	local start = w.punkte[#w.punkte]
-	local bogen = math.clamp(math.min(flach(ecke - start).Magnitude * 0.5, flach(c - b).Magnitude * 0.3), 0.5, 7)
+	local bogen = math.clamp(math.min(flach(ecke - start).Magnitude * 0.5, flach(c - b).Magnitude * 0.3), 0.5, 5)
 	local rein = ecke - d1 * bogen
 	local raus = ecke + d2 * bogen
 	local strecke = flach(rein - start)
