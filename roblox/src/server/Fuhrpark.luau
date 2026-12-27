@@ -10,7 +10,7 @@ local Fuhrpark = {}
 Fuhrpark.umwerfen = nil :: ((Player, Vector3?) -> ())?
 
 -- Darauf darf ein Fahrzeug immer stehen
-local BODEN: { [string]: boolean } = { Huegel = true, Strasse = true, Kurve = true, Wiese = true, Gehweg = true, Grundstueck = true }
+local BODEN: { [string]: boolean } = { Huegel = true, Strasse = true, Kurve = true, Fussweg = true, Boeschung = true, Einfahrt = true, Garagenboden = true, Wiese = true, Gehweg = true, Grundstueck = true }
 
 local ordner = Instance.new("Folder")
 ordner.Name = "Fahrzeuge"

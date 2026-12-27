@@ -361,6 +361,27 @@ do
 			end
 		end
 	end
+	-- Gehweg schließt ohne Bordsteinkante an die Straße an, die Böschung an den Gehweg
+	local wege, boeschungen, kanteGehweg = {}, 0, 0
+	for _, d in workspace.Stadt.Ueberland:GetChildren() do
+		if d.Name == "Fussweg" then table.insert(wege, d) end
+		if d.Name == "Boeschung" then boeschungen += 1 end
+	end
+	for _, f in wege do
+		for _, st in stuecke do
+			if (st.p - f.CFrame.Position).Magnitude < 40 then
+				-- Innenkante des Gehwegs, 0,2 Studs auf der Fahrbahn
+				for _, s in { -1, 1 } do
+					local q = (st.cf:Inverse() * f.CFrame * roblox.CFrame.new(s * (f.Size.X / 2 - 0.1), f.Size.Y / 2, 0)).Position
+					if math.abs(q.X) < st.g.X / 2 and math.abs(q.Z) < st.g.Z / 2 then
+						kanteGehweg = math.max(kanteGehweg, math.abs(q.Y - st.g.Y / 2))
+					end
+				end
+			end
+		end
+	end
+	pruefe("Gehwege an den Straßen", #wege > 1000 and boeschungen == #wege, `{#wege}/{boeschungen}`)
+	pruefe("Gehweg ohne Bordsteinkante", kanteGehweg < 0.45, kanteGehweg)
 	-- Hügel dürfen weder Strand noch Meer zudecken
 	local ueber = 0
 	for _, d in workspace.Stadt.Gelaende:GetChildren() do

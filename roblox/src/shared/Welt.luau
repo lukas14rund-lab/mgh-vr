@@ -256,9 +256,9 @@ local function palme(x: number, y: number, z: number)
 end
 
 local lampenOrte: { Vector3 } = {}
-local function lampe(x: number, z: number)
+local function lampe(x: number, z: number, boden: number?)
 	table.insert(lampenOrte, Vector3.new(x, 0, z))
-	local y = hoehe(x, z)
+	local y = boden or hoehe(x, z)
 	saeule("Mast", 14, 0.6, Vector3.new(x, y + 6, z), rgb(60, 65, 75), M.Metal)
 	local k = kugel("Lampe", 2, Vector3.new(x, y + 13.5, z), rgb(255, 240, 190))
 	local licht = Instance.new("PointLight")
@@ -571,6 +571,114 @@ local function strassenAbstand(x: number, z: number, ohne: string?): number
 end
 
 -- Legt eine geschwungene Straße durch die Punkte (Catmull-Rom-Kurve)
+local GEHWEG = 3.5
+type Rand = { lage: CFrame, breite: number, laenge: number }
+local raender: { Rand } = {} -- Gehwege und Böschungen
+
+-- Höhe, auf der man an dieser Stelle steht: Wiese, Straße, Gehweg oder Böschung
+local function standflaeche(x: number, z: number): number
+	local best = math.max(hoehe(x, z), vorhandeneStrasse(x, z) or 0)
+	for _, r in raender do
+		local n, o = r.lage.UpVector, r.lage.Position
+		if math.abs(o.X - x) < 40 and math.abs(o.Z - z) < 40 then
+			local y = o.Y - (n.X * (x - o.X) + n.Z * (z - o.Z)) / n.Y
+			local q = r.lage:PointToObjectSpace(Vector3.new(x, y, z))
+			if math.abs(q.X) <= r.breite / 2 and math.abs(q.Z) <= r.laenge / 2 then
+				best = math.max(best, y)
+			end
+		end
+	end
+	return best
+end
+
+-- Liegt der Punkt auf einer anderen Straße (oder in der Stadt)?
+local function aufFahrbahn(x: number, z: number, ausser: Abschnitt): boolean
+	if math.max(math.abs(x), math.abs(z)) < 175 then
+		return true
+	end
+	for _, s in abschnitte do
+		local o = s.oben.Position
+		if s ~= ausser and math.abs(o.X - x) < 40 and math.abs(o.Z - z) < 40 then
+			local q = s.oben:PointToObjectSpace(Vector3.new(x, o.Y, z))
+			if math.abs(q.X) < s.breite / 2 - 0.4 and math.abs(q.Z) < (s.b - s.a).Magnitude / 2 then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- Baut neben alle Landstraßen einen ebenerdigen Gehweg und dahinter eine Böschung bis zur Wiese
+local function baueRaender()
+	for nr, s in abschnitte do
+		local lang = (s.b - s.a).Magnitude
+		local davor, danach = abschnitte[nr - 1], abschnitte[nr + 1]
+		for _, seite in { -1, 1 } do
+			-- In Kurven ist der äußere Rand länger als die Fahrbahn
+			local extra = 0
+			for _, nachbar in { davor, danach } do
+				if nachbar and nachbar.weg == s.weg then
+					extra = math.max(extra, math.acos(math.clamp(nachbar.oben.LookVector:Dot(s.oben.LookVector), -1, 1)))
+				end
+			end
+			local gesamt = lang + 2 * (s.breite / 2 + GEHWEG) * math.tan(math.min(extra, 1) / 2) + 0.4
+			local function stueck(mitteZ: number, laenge: number): boolean
+				-- Frei, wenn weder Gehweg noch Böschungsanfang auf einer anderen Fahrbahn liegt
+				for _, dz in { -0.45, 0, 0.45 } do
+					for _, dx in { 0.8, GEHWEG } do
+						local q = s.oben * Vector3.new(seite * (s.breite / 2 + dx), 0, mitteZ + dz * laenge)
+						if aufFahrbahn(q.X, q.Z, s) then
+							return false
+						end
+					end
+				end
+				local hoeher = 0.06 + (nr % 2) * 0.008
+				local weg = s.oben * CFrame.new(seite * (s.breite / 2 + GEHWEG / 2), hoeher, mitteZ)
+				local dicke = if hoehe(weg.X, weg.Z) > 0.1 or weg.Y > 0.3 then 5 else 0.4
+				teil("Fussweg", Vector3.new(GEHWEG + 0.3, dicke, laenge), weg * CFrame.new(seite * -0.15, -dicke / 2, 0), rgb(176, 172, 164), M.Concrete).CastShadow = false
+				table.insert(raender, { lage = weg, breite = GEHWEG, laenge = laenge })
+
+				-- Böschung: höchstens 1 zu 4 steil, endet knapp unter der Wiese
+				local innen = weg * Vector3.new(seite * GEHWEG / 2, 0, 0)
+				local quer = s.oben.RightVector * seite
+				local weit = 2.5
+				for _ = 1, 12 do
+					local q = innen + quer * weit
+					if (innen.Y - hoehe(q.X, q.Z)) / weit <= 0.25 then
+						break
+					end
+					weit += 2
+				end
+				local aussen = innen + quer * weit
+				-- Tiefster Boden entlang der Außenkante, damit nirgends eine Stufe bleibt
+				local tief = math.huge
+				for _, dz in { -0.5, 0, 0.5 } do
+					local q = aussen + s.oben.LookVector * dz * laenge
+					tief = math.min(tief, hoehe(q.X, q.Z) - (q.Y - aussen.Y))
+				end
+				aussen = Vector3.new(aussen.X, math.min(tief - 0.08, innen.Y), aussen.Z)
+				-- Genau parallel zum Gehweg, sonst klafft am Hang ein Spalt
+				local vor = s.oben.LookVector
+				local rechts = (aussen - innen) * seite
+				rechts = (rechts - vor * rechts:Dot(vor)).Unit
+				local auf = rechts:Cross(vor).Unit
+				local lage = ausAchsen((innen + aussen) / 2, rechts, auf, -vor)
+				local breite = (aussen - innen).Magnitude + 0.3
+				local rampe = teil("Boeschung", Vector3.new(breite, 1.5, laenge), lage * CFrame.new(0, -0.75, 0), GRAS:Lerp(rgb(140, 170, 92), math.clamp(innen.Y / 45, 0, 1)), M.LeafyGrass)
+				rampe.CastShadow = false
+				table.insert(raender, { lage = lage, breite = breite, laenge = laenge })
+				return true
+			end
+			if not stueck(0, gesamt) then
+				-- Nahe einer Kreuzung in kurzen Stücken so weit wie möglich heranbauen
+				for i = -2, 2 do
+					stueck(i * lang / 5, lang / 5 + 0.3)
+				end
+			end
+		end
+	end
+end
+
 local netzText: { { name: string, text: string } } = {}
 local function insNetz(name: string, punkte: { Vector3 })
 	local stellen: { string } = {}
@@ -597,7 +705,8 @@ local function strasse(name: string, punkte: { { number } }, breite: number, run
 	end
 	table.insert(kurve, if rundweg then p(1) else p(n))
 	wege[name] = kurve
-	local oben = straessenhoehen(kurve, breite)
+	-- Die Gehwege liegen auf gleicher Höhe, also zählt ihre Breite mit
+	local oben = straessenhoehen(kurve, breite + 2 * GEHWEG)
 	-- Sackgassen bleiben frei von Bot-Autos
 	if breite >= 20 then
 		insNetz(name, oben)
@@ -648,7 +757,7 @@ local function amWeg(name: string, anteil: number, seite: number): CFrame
 			local dir = ab.Unit
 			local quer = Vector3.new(-dir.Z, 0, dir.X)
 			local ort = kurve[i] + dir * math.min(rest, ab.Magnitude) + quer * seite
-			ort += Vector3.new(0, hoehe(ort.X, ort.Z), 0)
+			ort += Vector3.new(0, standflaeche(ort.X, ort.Z), 0)
 			return blick(ort, ort - quer * (if seite < 0 then -1 else 1))
 		end
 		rest -= ab.Magnitude
@@ -666,6 +775,18 @@ local saat = 1
 local function zufall(): number
 	saat = (saat * 16807) % 2147483647
 	return saat / 2147483647
+end
+
+-- Breite der nächstgelegenen Straße
+local function strassenBreite(x: number, z: number): number
+	local best, breite = math.huge, 24
+	for _, s in abschnitte do
+		local d = math.sqrt((s.oben.X - x) ^ 2 + (s.oben.Z - z) ^ 2)
+		if d < best then
+			best, breite = d, s.breite
+		end
+	end
+	return breite
 end
 
 local entenNr = 0
@@ -700,6 +821,7 @@ function Welt.baue(): Folder
 	mitGelaende = false
 	table.clear(wege)
 	table.clear(lampenOrte)
+	table.clear(raender)
 	table.clear(netzText)
 	saat = 20261
 	aufKarte = true
@@ -885,6 +1007,7 @@ function Welt.baue(): Folder
 	strasse("Huegelweg", {
 		{ -700, -30 }, { -630, -130 }, { -770, -200 }, { -640, -290 }, { -740, -370 }, { -600, -420 }, { -480, -480 },
 	}, 23)
+	baueRaender()
 	for _, s in abschnitte do
 		local m = (s.a + s.b) / 2
 		if strassenAbstand(m.X, m.Z, s.weg) > 26 then
@@ -895,9 +1018,9 @@ function Welt.baue(): Folder
 	end
 	for _, w in { "Mitte", "Nord", "Ost", "Sued", "West", "Nordost", "Suedost", "Suedwest", "Nordwest", "Strandweg" } do
 		for t = 0.12, 0.95, if w == "Mitte" then 0.05 else 0.2 do
-			local o = amWeg(w, t, 15.5).Position
+			local o = amWeg(w, t, 15).Position
 			if strassenAbstand(o.X, o.Z) > 11 then
-				lampe(o.X, o.Z)
+				lampe(o.X, o.Z, o.Y)
 			end
 		end
 	end
@@ -1392,7 +1515,8 @@ function Welt.baue(): Folder
 	local function garage(cf: CFrame, b: number, seite: number, wand: Color3, dachfarbe: Color3)
 		local dreh = CFrame.Angles(0, math.rad(drehungVon(cf)), 0)
 		local mitte = CFrame.new(cf.X, 0, cf.Z) * dreh * CFrame.new(seite * (b / 2 + 7), 0, 0)
-		local bis = strassenAbstand(cf.X, cf.Z) - 9.5
+		-- Die Einfahrt beginnt an der Außenkante des Gehwegs
+		local bis = strassenAbstand(cf.X, cf.Z) - strassenBreite(cf.X, cf.Z) / 2 - GEHWEG + 0.5
 		local function o(x: number, z: number): Vector3
 			return mitte * Vector3.new(x, 0, z)
 		end
@@ -1401,10 +1525,7 @@ function Welt.baue(): Folder
 			or strassenAbstand(mitte.X, mitte.Z) < 23 then
 			return
 		end
-		local yEnde = vorhandeneStrasse(ende.X, ende.Z)
-		if not yEnde then
-			return
-		end
+		local yEnde = standflaeche(ende.X, ende.Z)
 		local tief: number, boden: number = math.huge, 0
 		for _, q in { o(-6, -10), o(6, -10), o(-6, 9), o(6, 9), o(0, 0) } do
 			local h = hoehe(q.X, q.Z)
@@ -1458,7 +1579,7 @@ function Welt.baue(): Folder
 		local n = nummer
 		local b, t = 22 + n * 5 % 7, 20 + n * 3 % 4
 		local x, z = cf.X, cf.Z
-		if not frei(x, z, 16) or not anLand(x, z, 24) or strassenAbstand(x, z) < 31 then
+		if not frei(x, z, 16) or not anLand(x, z, 24) or strassenAbstand(x, z) < 35 then
 			return
 		end
 		local farbe = n % 5 + 1
@@ -1481,8 +1602,8 @@ function Welt.baue(): Folder
 		local anzahl = math.floor(laenge / w[2])
 		for i = 1, anzahl do
 			-- Leicht versetzt und unterschiedlich weit weg: wirkt gewachsen statt abgezirkelt
-			siedle(amWeg(w[1], (i - 0.5 + zufall() * 0.2) / anzahl, 34 + zufall() * 7))
-			siedle(amWeg(w[1], (i - 0.3 + zufall() * 0.2) / anzahl, -34 - zufall() * 7))
+			siedle(amWeg(w[1], (i - 0.5 + zufall() * 0.2) / anzahl, 38 + zufall() * 6))
+			siedle(amWeg(w[1], (i - 0.3 + zufall() * 0.2) / anzahl, -38 - zufall() * 6))
 		end
 	end
 
