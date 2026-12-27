@@ -6,8 +6,9 @@ local Config = require(script.Parent.Config)
 
 local Fahrzeuge = {}
 
-function Fahrzeuge.baue(id: string): Model
+function Fahrzeuge.baue(id: string, lack: Color3?): Model
 	local def = Config.finde(Config.Fahrzeuge, id) or Config.Fahrzeuge[1]
+	local LACK = lack or def.farbe
 	local B, L, R = def.breite, def.laenge, def.rad
 	local modell = Instance.new("Model")
 	modell.Name = def.name
@@ -15,7 +16,7 @@ function Fahrzeuge.baue(id: string): Model
 	local chassis = Instance.new("Part")
 	chassis.Name = "Chassis"
 	chassis.Size = Vector3.new(B, 1.2, L)
-	chassis.Color = def.farbe
+	chassis.Color = LACK
 	chassis.Material = Enum.Material.SmoothPlastic
 	chassis.CustomPhysicalProperties = PhysicalProperties.new(1.2, 0.2, 0)
 	chassis.CFrame = CFrame.new(0, R * 2 + 0.6, 0)
@@ -88,26 +89,26 @@ function Fahrzeuge.baue(id: string): Model
 	if def.art == "roller" then
 		chassis.Transparency = 1
 		sitzPos = Vector3.new(0, 1.1, 0.7)
-		block("Trittbrett", Vector3.new(1.6, 0.4, L - 2), Vector3.new(0, -0.3, 0), def.farbe)
-		block("Heck", Vector3.new(1.7, 1.4, 2.6), Vector3.new(0, 0.3, 1.5), def.farbe)
-		block("Front", Vector3.new(1.7, 2.8, 0.4), Vector3.new(0, 1, -1.9), def.farbe, CFrame.Angles(0.15, 0, 0))
+		block("Trittbrett", Vector3.new(1.6, 0.4, L - 2), Vector3.new(0, -0.3, 0), LACK)
+		block("Heck", Vector3.new(1.7, 1.4, 2.6), Vector3.new(0, 0.3, 1.5), LACK)
+		block("Front", Vector3.new(1.7, 2.8, 0.4), Vector3.new(0, 1, -1.9), LACK, CFrame.Angles(0.15, 0, 0))
 		block("Lenker", Vector3.new(3, 0.25, 0.25), Vector3.new(0, 2.6, -1.6), DUNKEL)
 	else
 		sitzPos = Vector3.new(-B / 4 + 0.1, 0.85, 0.4)
-		block("Haube", Vector3.new(B, 1.3, L * 0.32), Vector3.new(0, 1.2, -L * 0.34), def.farbe)
+		block("Haube", Vector3.new(B, 1.3, L * 0.32), Vector3.new(0, 1.2, -L * 0.34), LACK)
 		local scheibe = block("Scheibe", Vector3.new(B - 0.6, 2, 0.2), Vector3.new(0, 2.7, -L * 0.17), GLAS, CFrame.Angles(0.35, 0, 0))
 		scheibe.Transparency = 0.5
 		for _, x in { -1, 1 } do
-			block("Tuer", Vector3.new(0.4, 1.3, L * 0.36), Vector3.new(x * (B / 2 - 0.2), 1.2, 0), def.farbe)
+			block("Tuer", Vector3.new(0.4, 1.3, L * 0.36), Vector3.new(x * (B / 2 - 0.2), 1.2, 0), LACK)
 		end
 		if def.art == "pickup" then
-			block("Trennwand", Vector3.new(B, 2.2, 0.5), Vector3.new(0, 1.7, L * 0.17), def.farbe)
+			block("Trennwand", Vector3.new(B, 2.2, 0.5), Vector3.new(0, 1.7, L * 0.17), LACK)
 			for _, x in { -1, 1 } do
-				block("Pritsche", Vector3.new(0.4, 1.2, L * 0.32), Vector3.new(x * (B / 2 - 0.2), 1.2, L * 0.34), def.farbe)
+				block("Pritsche", Vector3.new(0.4, 1.2, L * 0.32), Vector3.new(x * (B / 2 - 0.2), 1.2, L * 0.34), LACK)
 			end
-			block("Klappe", Vector3.new(B, 1.2, 0.4), Vector3.new(0, 1.2, L / 2 - 0.2), def.farbe)
+			block("Klappe", Vector3.new(B, 1.2, 0.4), Vector3.new(0, 1.2, L / 2 - 0.2), LACK)
 		else
-			block("Heck", Vector3.new(B, 1.3, L * 0.32), Vector3.new(0, 1.2, L * 0.34), def.farbe)
+			block("Heck", Vector3.new(B, 1.3, L * 0.32), Vector3.new(0, 1.2, L * 0.34), LACK)
 			if id == "sportwagen" then
 				block("Spoiler", Vector3.new(B + 0.4, 0.25, 1.4), Vector3.new(0, 3, L / 2 - 0.8), DUNKEL)
 				block("Spoilerfuss", Vector3.new(0.3, 1.2, 0.6), Vector3.new(-B / 3, 2.4, L / 2 - 0.8), DUNKEL)

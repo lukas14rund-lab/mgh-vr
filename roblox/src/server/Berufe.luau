@@ -326,6 +326,7 @@ local function taktTaxi(spieler: Player, a: Auftrag, wurzel: BasePart)
 			for _, d in gast:GetDescendants() do
 				if d:IsA("BasePart") then
 					d.Massless = true
+					d.CanCollide = false
 				end
 			end
 			local halt = Instance.new("Weld")

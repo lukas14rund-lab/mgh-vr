@@ -17,6 +17,8 @@ ordner.Name = "Fahrzeuge"
 ordner.Parent = workspace
 
 local wagen: { [Player]: Model } = {}
+-- Geklaute Autos gehören niemandem fest und verschwinden, wenn sie lange leer herumstehen
+local geklaute: { [Model]: number } = {}
 local letzterRuf: { [Player]: number } = {}
 
 function Fuhrpark.entferne(spieler: Player)
@@ -43,7 +45,7 @@ function Fuhrpark.faehrt(spieler: Player): Model?
 	return nil
 end
 
-local function einsteigeKnopf(sitz: Seat | VehicleSeat, text: string, name: string)
+local function einsteigeKnopf(sitz: Seat | VehicleSeat, text: string, name: string, beimKlauen: ((Player) -> ())?)
 	local k = Instance.new("ProximityPrompt")
 	k.ObjectText = name
 	k.ActionText = text
@@ -54,12 +56,99 @@ local function einsteigeKnopf(sitz: Seat | VehicleSeat, text: string, name: stri
 		local h = Netz.humanoid(spieler)
 		local figur = spieler.Character
 		if h and figur and not sitz.Occupant and not h.SeatPart and not figur:GetAttribute("Umgefallen") then
+			local vorher = beimKlauen
+			if vorher then
+				beimKlauen = nil
+				local modell = sitz.Parent :: Model
+				k.ActionText = "Einsteigen"
+				k.HoldDuration = 0
+				local mit = modell:FindFirstChild("Beifahrersitz")
+				local mitKnopf = mit and mit:FindFirstChildOfClass("ProximityPrompt")
+				if mitKnopf then
+					mitKnopf.Enabled = true
+				end
+				vorher(spieler)
+			end
 			(sitz :: any):Sit(h)
 		end
 	end)
 	sitz:GetPropertyChangedSignal("Occupant"):Connect(function()
 		k.Enabled = sitz.Occupant == nil
 	end)
+end
+
+-- Rüstet ein Fahrzeug mit Knöpfen, Fahrphysik und Zusammenstößen aus
+-- beimKlauen läuft einmal, bevor der erste Spieler auf den Fahrersitz kommt
+local function ruesteAus(modell: Model, beimKlauen: ((Player) -> ())?)
+	local chassis = modell.PrimaryPart :: BasePart
+	local sitz = modell:FindFirstChild("Fahrersitz") :: VehicleSeat
+	einsteigeKnopf(sitz, "Einsteigen", modell.Name, beimKlauen)
+	local mit = modell:FindFirstChild("Beifahrersitz")
+	if mit and mit:IsA("Seat") then
+		einsteigeKnopf(mit, "Mitfahren", modell.Name)
+	end
+
+	sitz:GetPropertyChangedSignal("Occupant"):Connect(function()
+		local fahrer = if sitz.Occupant then Players:GetPlayerFromCharacter(sitz.Occupant.Parent :: Model) else nil
+		-- Mit Fahrer gleiten die Kugeln, ohne Fahrer bremsen sie
+		for _, p in modell:GetChildren() do
+			if p.Name == "Kugel" and p:IsA("BasePart") then
+				p.CustomPhysicalProperties = PhysicalProperties.new(0.7, if fahrer then 0 else 1, 0, if fahrer then 100 else 1, 1)
+			end
+		end
+		pcall(function()
+			if fahrer then
+				chassis:SetNetworkOwner(fahrer)
+			else
+				chassis:SetNetworkOwnershipAuto()
+			end
+		end)
+	end)
+
+	chassis.Touched:Connect(function(treffer)
+		local figur = treffer.Parent
+		local opfer = if figur and figur:IsA("Model") then Players:GetPlayerFromCharacter(figur) else nil
+		local tempo = chassis.AssemblyLinearVelocity
+		if opfer and tempo.Magnitude > 28 and Fuhrpark.umwerfen then
+			local oh = Netz.humanoid(opfer)
+			if oh and not oh.SeatPart then
+				Fuhrpark.umwerfen(opfer, tempo * 0.6 + Vector3.new(0, 35, 0))
+			end
+		end
+	end)
+end
+
+-- Fahrzeug für den Verkehr oder eine Garage; Platz und Elternteil setzt der Aufrufer
+function Fuhrpark.stelle(id: string, farbe: Color3, text: string, beimKlauen: (Player) -> ()): Model
+	local modell = Fahrzeuge.baue(id, farbe)
+	ruesteAus(modell, beimKlauen)
+	local sitz = modell:FindFirstChild("Fahrersitz")
+	local knopf = sitz and sitz:FindFirstChildOfClass("ProximityPrompt")
+	if knopf then
+		knopf.ActionText = text
+		knopf.HoldDuration = 0.4
+	end
+	local mit = modell:FindFirstChild("Beifahrersitz")
+	local mitKnopf = mit and mit:FindFirstChildOfClass("ProximityPrompt")
+	if mitKnopf then
+		mitKnopf.Enabled = false -- erst nach dem Klauen
+	end
+	return modell
+end
+
+function Fuhrpark.herrenlos(modell: Model)
+	modell.Parent = ordner
+	geklaute[modell] = os.clock()
+end
+
+function Fuhrpark.alle(): { Model }
+	local liste: { Model } = {}
+	for _, m in ordner:GetChildren() do
+		if m:IsA("Model") then
+			table.insert(liste, m)
+		end
+	end
+	return liste
 end
 
 function Fuhrpark.rufe(spieler: Player, id: string)
@@ -116,42 +205,7 @@ function Fuhrpark.rufe(spieler: Player, id: string)
 	modell:PivotTo(ziel)
 	modell.Parent = ordner
 	wagen[spieler] = modell
-
-	local sitz = modell:FindFirstChild("Fahrersitz") :: VehicleSeat
-	einsteigeKnopf(sitz, "Einsteigen", modell.Name)
-	local mit = modell:FindFirstChild("Beifahrersitz")
-	if mit and mit:IsA("Seat") then
-		einsteigeKnopf(mit, "Mitfahren", modell.Name)
-	end
-
-	sitz:GetPropertyChangedSignal("Occupant"):Connect(function()
-		local fahrer = if sitz.Occupant then Players:GetPlayerFromCharacter(sitz.Occupant.Parent :: Model) else nil
-		-- Mit Fahrer gleiten die Kugeln, ohne Fahrer bremsen sie
-		for _, p in modell:GetChildren() do
-			if p.Name == "Kugel" and p:IsA("BasePart") then
-				p.CustomPhysicalProperties = PhysicalProperties.new(0.7, if fahrer then 0 else 1, 0, if fahrer then 100 else 1, 1)
-			end
-		end
-		pcall(function()
-			if fahrer then
-				chassis:SetNetworkOwner(fahrer)
-			else
-				chassis:SetNetworkOwnershipAuto()
-			end
-		end)
-	end)
-
-	chassis.Touched:Connect(function(treffer)
-		local figur = treffer.Parent
-		local opfer = if figur and figur:IsA("Model") then Players:GetPlayerFromCharacter(figur) else nil
-		local tempo = chassis.AssemblyLinearVelocity
-		if opfer and tempo.Magnitude > 28 and Fuhrpark.umwerfen then
-			local oh = Netz.humanoid(opfer)
-			if oh and not oh.SeatPart then
-				Fuhrpark.umwerfen(opfer, tempo * 0.6 + Vector3.new(0, 35, 0))
-			end
-		end
-	end)
+	ruesteAus(modell)
 end
 
 function Fuhrpark.takt()
@@ -159,6 +213,25 @@ function Fuhrpark.takt()
 		local chassis = m.PrimaryPart
 		if not m.Parent or not chassis or chassis.Position.Y < -40 then
 			Fuhrpark.entferne(spieler)
+		end
+	end
+	for m, zuletzt in geklaute do
+		local chassis = m.PrimaryPart
+		if not m.Parent or not chassis or chassis.Position.Y < -40 then
+			geklaute[m] = nil
+			m:Destroy()
+			continue
+		end
+		local benutzt = false
+		for _, spieler in Players:GetPlayers() do
+			local wurzel = Netz.wurzel(spieler)
+			benutzt = benutzt or (wurzel ~= nil and (wurzel.Position - chassis.Position).Magnitude < 100)
+		end
+		if benutzt then
+			geklaute[m] = os.clock()
+		elseif os.clock() - zuletzt > 120 then
+			geklaute[m] = nil
+			m:Destroy()
 		end
 	end
 end

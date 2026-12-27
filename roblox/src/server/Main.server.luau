@@ -16,6 +16,7 @@ local Daten = require(script.Parent.Daten)
 local Greifen = require(script.Parent.Greifen)
 local Fuhrpark = require(script.Parent.Fuhrpark)
 local Berufe = require(script.Parent.Berufe)
+local Verkehr = require(script.Parent.Verkehr)
 
 ---------------------------------------------------------------- Welt
 if not workspace:FindFirstChild("Stadt") then
@@ -55,15 +56,8 @@ local function setzeSchlaff(spieler: Player, schlaff: boolean)
 		end
 		Greifen.lasse(spieler)
 	end
-	for _, d in figur:GetDescendants() do
-		if d:IsA("Motor6D") and d.Name ~= "Rumpf" then
-			d.Enabled = not schlaff
-		elseif d:IsA("BallSocketConstraint") then
-			d.Enabled = schlaff
-		end
-	end
 	-- Der Client des Spielers schaltet dazu Kollisionen und Humanoid-Zustand um
-	figur:SetAttribute("Umgefallen", schlaff)
+	Figur.schlaff(figur, schlaff)
 end
 
 local function umwerfen(spieler: Player, stoss: Vector3?)
@@ -97,7 +91,8 @@ local function startort(spieler: Player): CFrame
 	if p and p.zuhause ~= "" then
 		for _, ort in CollectionService:GetTagged("Zuhause") do
 			if ort:GetAttribute("Haus") == p.zuhause then
-				return (ort :: BasePart).CFrame
+				-- Etwas versetzt, falls mehrere Spieler hier wohnen
+				return (ort :: BasePart).CFrame * CFrame.new(math.random(-3, 3), 0, math.random(-2, 2))
 			end
 		end
 	end
@@ -161,6 +156,11 @@ local function betritt(spieler: Player)
 	geld.Parent = stats
 	stats.Parent = spieler
 	sendeProfil(spieler)
+	for _, anderer in Players:GetPlayers() do
+		if anderer ~= spieler then
+			Netz.sage(anderer, `{spieler.DisplayName} ist jetzt auch in Wackelhausen!`)
+		end
+	end
 	erscheine(spieler)
 end
 Players.PlayerAdded:Connect(betritt)
@@ -394,11 +394,13 @@ local function pruefeTore()
 	end
 end
 
+Verkehr.starte()
 task.spawn(function()
 	while true do
 		local dt = task.wait(0.2)
 		Greifen.takt()
 		Fuhrpark.takt()
+		Verkehr.takt(dt)
 		Berufe.takt(dt)
 		pruefeTore()
 		for _, spieler in Players:GetPlayers() do

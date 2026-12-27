@@ -131,7 +131,7 @@ local starter
 roblox.implementMethod("Player", "LoadCharacterAsync", function(p)
 	starter = starter or place:GetService("StarterPlayer"):FindFirstChild("StarterCharacter")
 	local c = starter:Clone()
-	c.Name = "Testi"
+	c.Name = p.Name
 	for _, d in c:GetDescendants() do d:SetAttribute("TestNr", nil) end
 	c:SetAttribute("TestNr", nil)
 	c.PrimaryPart = c:FindFirstChild("HumanoidRootPart")
@@ -144,7 +144,12 @@ end)
 local Spieler: any = { PlayerAdded = signal(), PlayerRemoving = signal(), LocalPlayer = ich }
 local anwesend = {}
 function Spieler:GetPlayers() return anwesend end
-function Spieler:GetPlayerFromCharacter(c) return if ich.Character == c then ich else nil end
+function Spieler:GetPlayerFromCharacter(c)
+	for _, s in anwesend do
+		if s.Character == c then return s end
+	end
+	return nil
+end
 local gespeichert = {}
 local stadtTags
 local tasten: any = {}
@@ -178,6 +183,7 @@ local dienste: any = {
 		HasTag = function(_, i, t) return i:HasTag(t) end,
 		GetInstanceRemovedSignal = function() return signal() end,
 	},
+	PhysicsService = { RegisterCollisionGroup = function() end, CollisionGroupSetCollidable = function() end },
 	DataStoreService = { GetDataStore = function() return {
 		GetAsync = function(_, k) return gespeichert[k] end,
 		SetAsync = function(_, k, w) gespeichert[k] = w end,
@@ -189,7 +195,8 @@ local dienste: any = {
 local spiel = { BindToClose = function() end, GetService = function(_, n) return dienste[n] or place:GetService(n) end }
 
 local nachrichten = {}
-roblox.implementMethod("RemoteEvent", "FireClient", function(r, _, art, daten)
+roblox.implementMethod("RemoteEvent", "FireClient", function(r, an, art, daten)
+	if an ~= ich then return end -- nur der erste Spieler hat hier ein Gerät
 	table.insert(nachrichten, { art = art, daten = daten })
 	sig(r, "OnClientEvent"):Fire(art, daten)
 end)
@@ -376,7 +383,7 @@ do
 		if d.Name == "Strasse" or d.Name == "Sockel" then
 			local ort, trocken = d.CFrame.Position, false
 			for _, w in wiesen do
-				if (V.new(ort.X, 0, ort.Z) - V.new(w.p.X, 0, w.p.Z)).Magnitude < w.r - 12 then trocken = true end
+				if (V.new(ort.X, 0, ort.Z) - V.new(w.p.X, 0, w.p.Z)).Magnitude < w.r - 6 then trocken = true end
 			end
 			if not trocken then luft += 1 end
 		end
@@ -539,6 +546,186 @@ end
 
 end
 if not NUR_JOBS then
+---------------------------------------------------------------- Verkehr, Klauen, Garagen, Grenze
+do
+	local Verkehr, Config = lade(server.Verkehr), lade(place:GetService("ReplicatedStorage").Gemeinsam.Config)
+	pruefe("Bot-Autos fahren", #Verkehr.wagen == Config.Verkehr.anzahl, #Verkehr.wagen)
+	local sackgassen = 0
+	for _, k in Verkehr.netz do
+		if #k.nachbarn < 2 then sackgassen += 1 end
+	end
+	pruefe("Straßennetz ohne Sackgassen", sackgassen == 0 and #Verkehr.netz > 300, `{sackgassen} von {#Verkehr.netz}`)
+	-- Ist das ganze Netz zusammenhängend?
+	local besucht, offen, zahl = { [1] = true }, { 1 }, 0
+	while #offen > 0 do
+		local i = table.remove(offen)
+		zahl += 1
+		for _, k in Verkehr.netz[i].nachbarn do
+			if not besucht[k] then besucht[k] = true table.insert(offen, k) end
+		end
+	end
+	pruefe("Jede Straße ist erreichbar", zahl == #Verkehr.netz, zahl)
+
+	-- Fünf Minuten fahren lassen und nachmessen, ob alle auf dem Asphalt bleiben
+	geh(V.new(0, 3, 0))
+	local strassen = {}
+	for _, ordner in { workspace.Stadt.Strassen, workspace.Stadt.Ueberland } do
+		for _, d in ordner:GetChildren() do
+			if d.Name == "Strasse" or d.Name == "Kurve" then
+				table.insert(strassen, { cf = d.CFrame:Inverse(), g = d.Size, p = d.CFrame.Position, rund = d.Name == "Kurve" })
+			end
+		end
+	end
+	local daneben, gemessen, strecke, ortDaneben = 0, 0, 0, ""
+	local wagen = Verkehr.wagen
+	for bild = 1, 3000 do
+		local davor = wagen[1].pos
+		dienste.RunService.Heartbeat:Fire(0.1)
+		strecke += (wagen[1].pos - davor).Magnitude
+		if bild % 60 == 0 then
+			for _, w in wagen do
+				-- Beide Seiten des Autos
+				for _, s in { -1, 1 } do
+					local q = w.pos + V.new(-w.richtung.Z, 0, w.richtung.X) * s * (w.chassis.Size.X / 2)
+					local drauf = false
+					for _, st in strassen do
+						if math.abs(q.X - st.p.X) < 180 and math.abs(q.Z - st.p.Z) < 180 then
+							local o = st.cf * V.new(q.X, st.p.Y, q.Z)
+							if st.rund then
+								drauf = drauf or math.sqrt(o.Y ^ 2 + o.Z ^ 2) < st.g.Y / 2 + 0.5
+							else
+								drauf = drauf or (math.abs(o.X) < st.g.X / 2 + 0.5 and math.abs(o.Z) < st.g.Z / 2 + 0.5)
+							end
+						end
+					end
+					gemessen += 1
+					if not drauf then
+						daneben += 1
+						ortDaneben = `{math.round(q.X)}/{math.round(q.Z)}`
+					end
+				end
+			end
+		end
+	end
+	pruefe("Bot-Autos bleiben auf der Straße", daneben == 0, `{daneben} von {gemessen}, zuletzt {ortDaneben}`)
+	pruefe("Bot-Autos kommen voran", strecke > 3000, strecke)
+
+	-- Vor ein Auto stellen: es hält, der Fahrer fliegt raus, das Auto gehört mir
+	local w = wagen[1]
+	geh(w.pos + w.richtung * 11 + V.new(0, 2.5, 0))
+	Verkehr.takt(0.2)
+	for _ = 1, 20 do dienste.RunService.Heartbeat:Fire(0.1) end
+	pruefe("Auto hält vor dem Spieler", w.frei == false and w.tempo == 0, w.tempo)
+	pruefe("Bot sitzt am Steuer", w.modell:FindFirstChild("Fahrer") ~= nil and Fuhrpark.faehrt(ich) == nil)
+	sig(w.modell.Fahrersitz.ProximityPrompt, "Triggered"):Fire(ich)
+	pruefe("Fahrer rausgezogen, Spieler fährt", w.modell:FindFirstChild("Fahrer") == nil and Fuhrpark.faehrt(ich) == eins(w.modell))
+	pruefe("Fahrer liegt auf der Straße", workspace.Verkehr:FindFirstChild("Fahrer") ~= nil and workspace.Verkehr.Fahrer:GetAttribute("Umgefallen") == true)
+	pruefe("Geklautes Auto ist frei beweglich", w.chassis:FindFirstChildOfClass("AlignPosition") == nil and not table.find(Verkehr.wagen, w))
+	w.modell:PivotTo(roblox.CFrame.new(0, 3.4, 60)) -- der Testboden liegt auf Höhe 0
+	eins(w.modell.Fahrersitz).T_ThrottleFloat = 1
+	bilder(20)
+	pruefe("Geklautes Auto fährt", w.chassis.T_AssemblyLinearVelocity.Magnitude > 5)
+
+	-- Aufs Dach legen: nach 5 Sekunden steht es wieder
+	eins(w.modell.Fahrersitz).T_ThrottleFloat = 0
+	w.modell:PivotTo(roblox.CFrame.new(0, 3, 60) * roblox.CFrame.Angles(0, 0, math.pi))
+	w.chassis.T_AssemblyLinearVelocity = V.zero
+	local function sekunden(s)
+		for _ = 1, s * 20 do
+			w.chassis.T_AssemblyLinearVelocity = V.zero
+			dienste.RunService.Stepped:Fire(0, 0.05)
+		end
+	end
+	sekunden(4)
+	pruefe("Auto liegt noch", w.chassis.CFrame.UpVector.Y < 0)
+	sekunden(1.5)
+	pruefe("Auto dreht sich nach 5 Sekunden um", w.chassis.CFrame.UpVector.Y > 0.99 and Fuhrpark.faehrt(ich) ~= nil, w.chassis.CFrame.UpVector.Y)
+	eins(w.modell.Fahrersitz).T_Occupant = nil
+	ich.Character.Humanoid.T_SeatPart = nil
+
+	-- Garage
+	pruefe("Garagen mit Autos", #Verkehr.garagen >= 30 and Verkehr.garagen[1].modell ~= nil, #Verkehr.garagen)
+	local platz = Verkehr.garagen[1]
+	local auto = platz.modell
+	pruefe("Garagenauto steht still", auto.PrimaryPart.Anchored)
+	sig(auto.Fahrersitz.ProximityPrompt, "Triggered"):Fire(ich)
+	pruefe("Garagenauto geklaut", Fuhrpark.faehrt(ich) == eins(auto) and not auto.PrimaryPart.Anchored and platz.modell == nil)
+	eins(auto.Fahrersitz).T_Occupant = nil
+	ich.Character.Humanoid.T_SeatPart = nil
+	task.wait(0.05)
+	auto.Parent = nil
+	w.modell.Parent = nil
+
+	-- Zweiter Spieler
+	local du = roblox.Instance.new("Player")
+	du.Name = "Freundin"
+	du.UserId = 43
+	du.DisplayName = "Freundin"
+	du = eins(du)
+	du.Parent = place:GetService("Players")
+	table.insert(anwesend, du)
+	Spieler.PlayerAdded:Fire(du)
+	task.wait(0.1)
+	pruefe("Zweiter Spieler ist da", du.Character ~= nil and du.Character ~= ich.Character and Daten.hole(du) ~= Daten.hole(ich))
+	pruefe("Spieler sind füreinander fest", du.Character.PrimaryPart.CanCollide and ich.Character.PrimaryPart.CanCollide)
+	local meins, deins = Verkehr.wagen[1], Verkehr.wagen[2]
+	sig(meins.modell.Fahrersitz.ProximityPrompt, "Triggered"):Fire(ich)
+	sig(deins.modell.Fahrersitz.ProximityPrompt, "Triggered"):Fire(du)
+	pruefe("Beide fahren ihr eigenes Auto", Fuhrpark.faehrt(ich) == eins(meins.modell) and Fuhrpark.faehrt(du) == eins(deins.modell))
+	sig(deins.modell.Fahrersitz.ProximityPrompt, "Triggered"):Fire(ich)
+	pruefe("Besetztes Auto bleibt besetzt", Fuhrpark.faehrt(du) == eins(deins.modell))
+	table.remove(anwesend, 2)
+	Spieler.PlayerRemoving:Fire(du)
+	du.Character.Parent = nil
+	ich.Character.Humanoid.T_SeatPart = nil
+	for _, x in { meins, deins } do eins(x.modell.Fahrersitz).T_Occupant = nil end
+	task.wait(0.05)
+	meins.modell.Parent = nil
+	deins.modell.Parent = nil
+
+	task.wait(0.4)
+	-- Bewohner sind fest
+	local luft = 0
+	for _, d in workspace.Stadt:GetDescendants() do
+		if d.Name == "HumanoidRootPart" and not d.CanCollide then luft += 1 end
+	end
+	pruefe("Durch Bewohner kann man nicht laufen", luft == 0, luft)
+	for _, m in workspace.Passanten:GetChildren() do
+		if not m.PrimaryPart.CanCollide then luft += 1 end
+	end
+	pruefe("Durch Passanten auch nicht", luft == 0, luft)
+
+	-- Unsichtbare Grenze: rundherum dicht, aber die Brücke bleibt offen
+	local waende, kreise, loecher = {}, {}, 0
+	for _, d in workspace.Stadt.Insel:GetChildren() do
+		if d.Name == "Grenze" then table.insert(waende, { cf = d.CFrame:Inverse(), g = d.Size }) end
+		if d.Name == "Ufer" then table.insert(kreise, { p = d.CFrame.Position, r = d.Size.Y / 2 + 30 }) end
+	end
+	local function wandBei(x, z, rand)
+		for _, w in waende do
+			local o = w.cf * V.new(x, 90, z)
+			if math.abs(o.X) < w.g.X / 2 + rand and math.abs(o.Z) < w.g.Z / 2 + rand then return true end
+		end
+		return false
+	end
+	for i, k in kreise do
+		for grad = 0, 359.8, 0.2 do
+			local x, z = k.p.X + math.cos(math.rad(grad)) * k.r, k.p.Z + math.sin(math.rad(grad)) * k.r
+			local innen = false
+			for j, a in kreise do
+				if j ~= i and (V.new(x, 0, z) - V.new(a.p.X, 0, a.p.Z)).Magnitude < a.r then innen = true end
+			end
+			if not innen and not wandBei(x, z, 0.7) then loecher += 1 end
+		end
+	end
+	pruefe("Grenze ist dicht", loecher == 0 and #waende > 100, loecher)
+	local zu = 0
+	for t = 0, 1, 0.01 do
+		if wandBei(-1105 + (-1322 + 1105) * t, 657 + (719 - 657) * t, 9) then zu += 1 end
+	end
+	pruefe("Brücke ist offen", zu == 0, zu)
+end
+
 ---------------------------------------------------------------- Fahrzeug und Taxi
 geh(V.new(0, 2.6, 60))
 platzVoll = true
@@ -636,7 +823,7 @@ for _, d in workspace.Stadt:GetDescendants() do
 	end
 end
 sende("nachhause")
-pruefe("Nach Hause gebeamt", (ich.Character.PrimaryPart.CFrame.Position - V.new(-80, 4, 118)).Magnitude < 3, ich.Character.PrimaryPart.CFrame.Position)
+pruefe("Nach Hause gebeamt", (ich.Character.PrimaryPart.CFrame.Position - V.new(-80, 4, 118)).Magnitude < 4.5, ich.Character.PrimaryPart.CFrame.Position)
 sende("hut", "party")
 pruefe("Hut nur im Laden", p.hut == "")
 geh(V.new(120, 3, -50))

@@ -16,6 +16,10 @@ local function naehere(wert: number, ziel: number, schritt: number): number
 	return if wert < ziel then math.min(wert + schritt, ziel) else math.max(wert - schritt, ziel)
 end
 
+-- Liegt das Auto 5 Sekunden auf dem Dach oder der Seite, stellt es sich von selbst wieder hin
+local UMDREHEN = 5
+local liegtSeit = 0
+
 local function fahre(sitz: VehicleSeat, dt: number)
 	local modell = sitz.Parent
 	local chassis = if modell and modell:IsA("Model") then modell.PrimaryPart else nil
@@ -27,6 +31,17 @@ local function fahre(sitz: VehicleSeat, dt: number)
 		return
 	end
 	local cf = chassis.CFrame
+	liegtSeit = if cf.UpVector.Y < 0.5 and chassis.AssemblyLinearVelocity.Magnitude < 8 then liegtSeit + dt else 0
+	if liegtSeit >= UMDREHEN then
+		liegtSeit = 0
+		local vorn = Vector3.new(cf.LookVector.X, 0, cf.LookVector.Z)
+		vorn = if vorn.Magnitude > 0.1 then vorn.Unit else Vector3.zAxis
+		chassis.AssemblyLinearVelocity = Vector3.zero
+		chassis.AssemblyAngularVelocity = Vector3.zero
+		-- Fahrer und Fahrgast sind festgeschweißt und drehen sich mit
+		;(modell :: Model):PivotTo(CFrame.lookAlong(cf.Position + Vector3.new(0, def.rad * 2 + 2.5, 0), vorn))
+		return
+	end
 	local dreh = chassis.AssemblyAngularVelocity
 
 	strahl.FilterDescendantsInstances = { modell, ich.Character :: Instance }
@@ -69,13 +84,14 @@ function Fahren.starte()
 		for _, m in CollectionService:GetTagged("Fahrzeug") do
 			local chassis = m:IsA("Model") and m.PrimaryPart
 			local lenk = m:FindFirstChild("Fahrersitz")
-			if chassis and lenk and lenk:IsA("VehicleSeat") and m:IsDescendantOf(workspace) then
+			-- Geparkte Garagenautos und Autos in der Ferne brauchen keine Radbewegung
+			local kamera = workspace.CurrentCamera
+			local nah = not kamera or (chassis and (kamera.CFrame.Position - chassis.Position).Magnitude < 300)
+			if nah and chassis and not chassis.Anchored and lenk and lenk:IsA("VehicleSeat") and m:IsDescendantOf(workspace) then
 				local tempo = -chassis.CFrame:VectorToObjectSpace(chassis.AssemblyLinearVelocity).Z
 				local rolle = ((m:GetAttribute("Rolle") :: number?) or 0) - tempo * dt / (m:GetAttribute("Radius") :: number)
 				m:SetAttribute("Rolle", rolle % (math.pi * 2))
 				local radius = m:GetAttribute("Radius") :: number
-				local kamera = workspace.CurrentCamera
-				local nah = not kamera or (kamera.CFrame.Position - chassis.Position).Magnitude < 300
 				strahl.FilterDescendantsInstances = if ich.Character then { m, ich.Character } else { m }
 				for _, motor in chassis:GetChildren() do
 					if motor:IsA("Motor6D") then

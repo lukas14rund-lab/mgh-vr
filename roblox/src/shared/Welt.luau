@@ -42,6 +42,8 @@ end
 
 -- Kreuzungen außerhalb der Stadt: dort liegt das Gelände waagerecht, damit die Straßen ohne Kante zusammentreffen
 local KREUZUNGEN = {
+	-- Kehren des Serpentinenwegs zuerst: Was weiter hinten steht, setzt sich durch
+	{ -630, -130 }, { -770, -200 }, { -640, -290 }, { -740, -370 },
 	{ -40, -450 }, { -480, -480 }, { 480, -400 }, { 450, -40 }, { 60, 430 }, { -450, 50 }, { 380, 470 }, { -420, 500 }, { -700, -30 },
 	{ 0, 700 }, { 420, 780 }, { -480, 810 }, { 650, -820 }, { -560, -860 }, { 1010, -230 }, { -80, -1080 }, { -1120, 0 }, { -1000, 480 },
 }
@@ -253,7 +255,9 @@ local function palme(x: number, y: number, z: number)
 	end
 end
 
+local lampenOrte: { Vector3 } = {}
 local function lampe(x: number, z: number)
+	table.insert(lampenOrte, Vector3.new(x, 0, z))
 	local y = hoehe(x, z)
 	saeule("Mast", 14, 0.6, Vector3.new(x, y + 6, z), rgb(60, 65, 75), M.Metal)
 	local k = kugel("Lampe", 2, Vector3.new(x, y + 13.5, z), rgb(255, 240, 190))
@@ -449,16 +453,13 @@ local function ausAchsen(o: Vector3, x: Vector3, y: Vector3, z: Vector3): CFrame
 	return CFrame.new(o.X, o.Y, o.Z, x.X, y.X, z.X, x.Y, y.Y, z.Y, x.Z, y.Z, z.Z)
 end
 
--- Lage der Fahrbahn-Oberfläche von a nach b (Höhen stehen schon in a und b), quer geneigt wie der Hang
-local function fahrbahnLage(a: Vector3, b: Vector3, breite: number): CFrame
+-- Lage der Fahrbahn-Oberfläche von a nach b (Höhen stehen schon in a und b). Quer ist die
+-- Straße immer waagerecht: So treffen sich die Stücke ohne Kante und das Auto kippelt nicht.
+local function fahrbahnLage(a: Vector3, b: Vector3): CFrame
 	local flach = Vector3.new(b.X - a.X, 0, b.Z - a.Z).Unit
-	local quer = Vector3.new(-flach.Z, 0, flach.X) * breite / 2
-	local m = (a + b) / 2
-	local r, l = m + quer, m - quer
 	local vor = (b - a).Unit
-	local rechts = (r - l + Vector3.new(0, hoehe(r.X, r.Z) - hoehe(l.X, l.Z), 0)).Unit
-	local auf = rechts:Cross(vor).Unit
-	return ausAchsen(m, vor:Cross(auf).Unit, auf, -vor)
+	local rechts = Vector3.new(-flach.Z, 0, flach.X)
+	return ausAchsen((a + b) / 2, rechts, rechts:Cross(vor).Unit, -vor)
 end
 
 type Abschnitt = { a: Vector3, b: Vector3, weg: string, oben: CFrame, breite: number }
@@ -479,6 +480,11 @@ local function vorhandeneStrasse(x: number, z: number): number?
 	return best
 end
 
+local KNICK = 0.3 -- so weit darf ein Straßenpunkt höchstens neben der geraden Linie seiner Nachbarn liegen
+local function flachAbstand(a: Vector3, b: Vector3): number
+	return math.sqrt((a.X - b.X) ^ 2 + (a.Z - b.Z) ^ 2)
+end
+
 -- Hebt die Punkte einer Straße so weit an, dass nirgends Gras durch den Asphalt schaut
 local function straessenhoehen(kurve: { Vector3 }, breite: number): { Vector3 }
 	local oben: { Vector3 } = {}
@@ -490,7 +496,7 @@ local function straessenhoehen(kurve: { Vector3 }, breite: number): { Vector3 }
 		local plus: { number } = {}
 		for i = 1, #oben - 1 do
 			local a, b = oben[i], oben[i + 1]
-			local lage = fahrbahnLage(a, b, breite)
+			local lage = fahrbahnLage(a, b)
 			local fehlt = 0
 			for u = -0.5, 0.5, 0.25 do
 				for v = -0.5, 0.5, 0.125 do
@@ -506,6 +512,44 @@ local function straessenhoehen(kurve: { Vector3 }, breite: number): { Vector3 }
 		end
 		for i, d in plus do
 			oben[i] += Vector3.new(0, d, 0)
+		end
+	end
+	-- Senken glätten: nur durch Auffüllen, nie durch Abgraben
+	local n = #oben
+	local ring = flachAbstand(kurve[1], kurve[n]) < 1
+	-- An Kreuzungen bleibt die Höhe fest, damit alle Straßen dort zusammenpassen
+	local fest: { [number]: boolean } = {}
+	for i, q in oben do
+		for _, k in KREUZUNGEN do
+			fest[i] = fest[i] or math.sqrt((q.X - k[1]) ^ 2 + (q.Z - k[2]) ^ 2) < 45
+		end
+	end
+	-- Scharfe Kuppen einmal abrunden
+	for i = 2, n - 1 do
+		local knick = oben[i].Y - (oben[i - 1].Y + oben[i + 1].Y) / 2 - 0.8
+		if knick > 0 then
+			for _, j in { i - 1, i + 1 } do
+				if not fest[j] then
+					oben[j] += Vector3.new(0, knick, 0)
+				end
+			end
+		end
+	end
+	for _ = 1, 200 do
+		local ruhig = true
+		for i = if ring then 1 else 2, n - 1 do
+			local davor, danach = if i == 1 then n - 1 else i - 1, i + 1
+			local fehlt = (oben[davor].Y + oben[danach].Y) / 2 - KNICK - oben[i].Y
+			if fehlt > 0.01 and not fest[i] then
+				oben[i] += Vector3.new(0, fehlt, 0)
+				ruhig = false
+			end
+		end
+		if ring then
+			oben[n] = Vector3.new(oben[n].X, oben[1].Y, oben[n].Z)
+		end
+		if ruhig then
+			break
 		end
 	end
 	return oben
@@ -527,6 +571,15 @@ local function strassenAbstand(x: number, z: number, ohne: string?): number
 end
 
 -- Legt eine geschwungene Straße durch die Punkte (Catmull-Rom-Kurve)
+local netzText: { { name: string, text: string } } = {}
+local function insNetz(name: string, punkte: { Vector3 })
+	local stellen: { string } = {}
+	for _, p in punkte do
+		table.insert(stellen, string.format("%.1f,%.2f,%.1f", p.X, p.Y, p.Z))
+	end
+	table.insert(netzText, { name = name, text = table.concat(stellen, ";") })
+end
+
 local function strasse(name: string, punkte: { { number } }, breite: number, rundweg: boolean?)
 	local n = #punkte
 	local function p(i: number): Vector3
@@ -536,7 +589,7 @@ local function strasse(name: string, punkte: { { number } }, breite: number, run
 	local kurve: { Vector3 } = {}
 	for i = 1, if rundweg then n else n - 1 do
 		local a, b, c, d = p(i - 1), p(i), p(i + 1), p(i + 2)
-		local teile = math.max(1, math.ceil((c - b).Magnitude / 36))
+		local teile = math.max(1, math.ceil((c - b).Magnitude / 24))
 		for k = 0, teile - 1 do
 			local t = k / teile
 			table.insert(kurve, (b * 2 + (c - a) * t + (a * 2 - b * 5 + c * 4 - d) * t ^ 2 + (b * 3 - a - c * 3 + d) * t ^ 3) / 2)
@@ -545,18 +598,22 @@ local function strasse(name: string, punkte: { { number } }, breite: number, run
 	table.insert(kurve, if rundweg then p(1) else p(n))
 	wege[name] = kurve
 	local oben = straessenhoehen(kurve, breite)
+	-- Sackgassen bleiben frei von Bot-Autos
+	if breite >= 20 then
+		insNetz(name, oben)
+	end
 	for i = 1, #kurve - 1 do
-		table.insert(abschnitte, { a = kurve[i], b = kurve[i + 1], weg = name, oben = fahrbahnLage(oben[i], oben[i + 1], breite), breite = breite })
+		table.insert(abschnitte, { a = kurve[i], b = kurve[i + 1], weg = name, oben = fahrbahnLage(oben[i], oben[i + 1]), breite = breite })
 	end
 	for i = 1, #kurve - 1 do
 		local a, b = oben[i], oben[i + 1]
 		-- Winzige Höhenunterschiede, damit überlappende Stücke nicht flimmern
-		local lage = fahrbahnLage(a, b, breite)
-		local dicke = if hoehe((a.X + b.X) / 2, (a.Z + b.Z) / 2) > 0.1 then 3 else 0.4
+		local lage = fahrbahnLage(a, b)
+		local dicke = if hoehe((a.X + b.X) / 2, (a.Z + b.Z) / 2) > 0.1 then 5 else 0.4
 		local laenge = (b - a).Magnitude
 		teil("Strasse", Vector3.new(breite, dicke, laenge * 1.02 + 0.5), lage * CFrame.new(0, -dicke / 2 + (i % 2) * 0.008, 0), ASPHALT, M.Asphalt)
 		-- Runde Scheibe schließt die Lücke in der Kurve
-		local naht = fahrbahnLage(a - (b - a).Unit * 3, a + (b - a).Unit * 3, breite)
+		local naht = fahrbahnLage(a - (b - a).Unit * 3, a + (b - a).Unit * 3)
 		local k = saeule("Kurve", dicke, breite, Vector3.zero, ASPHALT, M.Asphalt)
 		-- Auf Kuppen so tief setzen, dass die Scheibe nirgends über die Fahrbahn ragt
 		local tiefer = 0
@@ -642,6 +699,8 @@ function Welt.baue(): Folder
 	table.clear(abschnitte)
 	mitGelaende = false
 	table.clear(wege)
+	table.clear(lampenOrte)
+	table.clear(netzText)
 	saat = 20261
 	aufKarte = true
 	local function gruppe(name: string)
@@ -660,11 +719,26 @@ function Welt.baue(): Folder
 		saeule("Strand", 22, radius * 2 + 76, Vector3.new(x, -12.4 - (i - 1) * 0.005, z), rgb(236, 216, 165), M.Sand)
 		saeule("Ufer", 20, radius * 2 + 140, Vector3.new(x, -13.2 - (i - 1) * 0.005, z), rgb(214, 196, 146), M.Sand)
 	end
-	-- Unsichtbare Wand weit draußen im Wasser
-	for i = 0, 3 do
-		for _, s in { -1, 1 } do
-			local wand = teil("Grenze", Vector3.new(1910, 200, 4), CFrame.Angles(0, i * math.pi / 2, 0) * CFrame.new(s * 950, 80, -1900), WEISS)
-			wand.Transparency = 1
+	-- Unsichtbare Grenze: folgt der Küste ein Stück draußen im flachen Wasser. Wo sich zwei
+	-- Flächen berühren, bleibt sie offen, auch an der Brücke zum Leuchtturm.
+	for i, l in LAND do
+		local radius = l[3] + 100
+		local stuecke = math.ceil(2 * math.pi * radius / 24)
+		for k = 1, stuecke do
+			local w = k / stuecke * 2 * math.pi
+			local x, z = l[1] + math.cos(w) * radius, l[2] + math.sin(w) * radius
+			-- Die Brücke verläuft von (-1105, 657) nach (-1322, 719)
+			local laengs = math.clamp(((x + 1105) * -217 + (z - 657) * 62) / (217 ^ 2 + 62 ^ 2), 0, 1)
+			local innen = math.sqrt((x + 1105 + 217 * laengs) ^ 2 + (z - 657 - 62 * laengs) ^ 2) < 25
+			for j, a in LAND do
+				innen = innen or (j ~= i and math.sqrt((x - a[1]) ^ 2 + (z - a[2]) ^ 2) < a[3] + 84)
+			end
+			if not innen then
+				local wand = teil("Grenze", Vector3.new(4, 300, 28), CFrame.new(x, 90, z) * CFrame.Angles(0, -w, 0), WEISS)
+				wand.Transparency = 1
+				wand.CanQuery = false
+				wand.CastShadow = false
+			end
 		end
 	end
 
@@ -676,6 +750,15 @@ function Welt.baue(): Folder
 	end
 	for _, x in { -160, 0, 160 } do
 		fahrbahn(x - 14, -174, x + 14, 174)
+	end
+	for _, fest in { -160, 0, 160 } do
+		local laengs: { Vector3 }, quer: { Vector3 } = {}, {}
+		for lauf = -160, 160, 40 do
+			table.insert(laengs, Vector3.new(fest, 0.05, lauf))
+			table.insert(quer, Vector3.new(lauf, 0.05, fest))
+		end
+		insNetz("Stadt", laengs)
+		insNetz("Stadt", quer)
 	end
 	for _, s in { { -146, -14 }, { 14, 146 } } do
 		fahrbahn(s[1], -14, s[2], 14)
@@ -801,7 +884,7 @@ function Welt.baue(): Folder
 	-- Umweg für Entdecker: in Serpentinen durch die Hügel
 	strasse("Huegelweg", {
 		{ -700, -30 }, { -630, -130 }, { -770, -200 }, { -640, -290 }, { -740, -370 }, { -600, -420 }, { -480, -480 },
-	}, 20)
+	}, 23)
 	for _, s in abschnitte do
 		local m = (s.a + s.b) / 2
 		if strassenAbstand(m.X, m.Z, s.weg) > 26 then
@@ -1304,6 +1387,71 @@ function Welt.baue(): Folder
 		punkt("Rallyepunkt", amWeg("Ring", i / 20, 0).Position + Vector3.new(0, 3, 0)):SetAttribute("Nr", i)
 	end
 
+	-- Garage neben dem Haus mit Einfahrt zur Straße. Nur dort, wo es eben genug ist.
+	local garagen = 0
+	local function garage(cf: CFrame, b: number, seite: number, wand: Color3, dachfarbe: Color3)
+		local dreh = CFrame.Angles(0, math.rad(drehungVon(cf)), 0)
+		local mitte = CFrame.new(cf.X, 0, cf.Z) * dreh * CFrame.new(seite * (b / 2 + 7), 0, 0)
+		local bis = strassenAbstand(cf.X, cf.Z) - 9.5
+		local function o(x: number, z: number): Vector3
+			return mitte * Vector3.new(x, 0, z)
+		end
+		local ende, halb = o(0, -bis), o(0, -(bis + 10) / 2)
+		if not frei(mitte.X, mitte.Z, 9) or not frei(halb.X, halb.Z, 6) or not anLand(mitte.X, mitte.Z, 24)
+			or strassenAbstand(mitte.X, mitte.Z) < 23 then
+			return
+		end
+		local yEnde = vorhandeneStrasse(ende.X, ende.Z)
+		if not yEnde then
+			return
+		end
+		local tief: number, boden: number = math.huge, 0
+		for _, q in { o(-6, -10), o(6, -10), o(-6, 9), o(6, 9), o(0, 0) } do
+			local h = hoehe(q.X, q.Z)
+			tief = math.min(tief, h)
+			boden = math.max(boden, h)
+		end
+		boden += 0.12
+		if boden - tief > 2.5 or math.abs(yEnde - boden) > 2 then
+			return
+		end
+		-- Die Einfahrt darf nirgends im Gras verschwinden oder hoch in der Luft liegen
+		for i = 0, 6 do
+			for _, x in { -4.5, 4.5 } do
+				local q = o(x, -10 - (bis - 10) * i / 6)
+				local y = boden + (yEnde - boden) * i / 6 - hoehe(q.X, q.Z)
+				if y < -0.02 or y > 2 then
+					return
+				end
+			end
+		end
+		for _, l in lampenOrte do
+			local q = mitte:Inverse() * l
+			if math.abs(q.X) < 6.5 and q.Z < 0 and q.Z > -bis - 6 then
+				return
+			end
+		end
+		garagen += 1
+		local basis = mitte + Vector3.new(0, boden, 0)
+		local function g(name: string, gr: Vector3, x: number, y: number, z: number, farbe: Color3, material: Enum.Material)
+			teil(name, gr, basis * CFrame.new(x, y, z), farbe, material)
+		end
+		g("Garagenboden", Vector3.new(13, 3, 19), 0, -1.5, -0.5, BETON, M.Concrete)
+		g("Garagenwand", Vector3.new(0.8, 9, 18), -5.9, 4.5, 0, wand, M.Plaster)
+		g("Garagenwand", Vector3.new(0.8, 9, 18), 5.9, 4.5, 0, wand, M.Plaster)
+		g("Garagenwand", Vector3.new(11, 9, 0.8), 0, 4.5, 8.6, wand, M.Plaster)
+		g("Garagentor", Vector3.new(11, 1.2, 0.8), 0, 8.4, -8.6, WEISS, M.Metal) -- hochgeklappt
+		g("Dach", Vector3.new(13.4, 0.8, 19.4), 0, 9.4, 0, dachfarbe, M.Concrete)
+		local von, nach = basis * Vector3.new(0, 0, -9.8), Vector3.new(ende.X, yEnde - 0.02, ende.Z)
+		local vor = (nach - von).Unit
+		local rechts = (dreh * Vector3.xAxis)
+		local auf = rechts:Cross(vor).Unit
+		teil("Einfahrt", Vector3.new(10, 2, (nach - von).Magnitude), ausAchsen((von + nach) / 2 - auf, rechts, auf, -vor), rgb(150, 148, 142), M.Concrete)
+		punkt("Garagenplatz", Vector3.zero).CFrame = basis
+		table.insert(belegt, { x = mitte.X, z = mitte.Z, r = 9, gruppe = "" })
+		table.insert(belegt, { x = halb.X, z = halb.Z, r = 7, gruppe = "" })
+	end
+
 	local nummer = 0
 	local function siedle(cf: CFrame)
 		nummer += 1
@@ -1315,6 +1463,10 @@ function Welt.baue(): Folder
 		end
 		local farbe = n % 5 + 1
 		local drehung = drehungVon(cf)
+		-- Vor dem Haus bauen, damit das eigene Haus nicht als Hindernis zählt
+		if garagen < 45 and n % 5 < 2 then
+			garage(cf, b, if n % 2 == 0 then 1 else -1, bunt[farbe], dach[n * 2 % 5 + 1])
+		end
 		haus(x, z, drehung, {
 			b = b, t = t, h = if n % 3 == 0 then 21 else 12, wand = bunt[farbe], dach = dach[n * 2 % 5 + 1],
 			stoff = if farbe == 2 then M.Brick elseif n % 7 == 0 then M.WoodPlanks else M.Plaster, garten = true, kunde = true,
@@ -1416,6 +1568,13 @@ function Welt.baue(): Folder
 	ente(1347, -1.5, 150) -- Oststrand
 	ente(-90, 0, 235) -- hinter dem Busbahnhof
 
+	gruppe("Verkehrsnetz")
+	for _, n in netzText do
+		local wert = Instance.new("StringValue")
+		wert.Name = n.name
+		wert.Value = n.text
+		wert.Parent = ordner
+	end
 	return stadt
 end
 

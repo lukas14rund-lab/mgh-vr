@@ -194,6 +194,7 @@ local HILFE = {
 	{ "Greifen und werfen", "Linksklick oder F greift, Q wirft. Alle Tasten stehen unten in der Leiste, du kannst sie auch anklicken." },
 	{ "Umfallen", "R, B oder der Knopf. Einfach so, weil es lustig ist." },
 	{ "Fahrzeuge", "Den Roller hast du schon. Ruf ihn über das Fahrzeug-Menü. Mehr gibt es im Autohaus." },
+	{ "Autos schnappen", "Stell dich vor ein fahrendes Auto, dann hält es an. Mit E ziehst du den Fahrer raus. In Garagen stehen Autos zum Klauen. Liegt dein Auto auf dem Dach, dreht es sich nach 5 Sekunden um." },
 	{ "Häuser", "Sechs Häuser stehen zum Verkauf. Sie bringen jede Minute Miete und werden dein Startpunkt." },
 	{ "Karte", "Unten links siehst du deine Umgebung. M öffnet die ganze Stadt: Mausrad zoomt, Ziehen verschiebt. Gelb ist dein Job-Ziel, grün sind Mitspieler." },
 	{ "Goldene Enten", "25 Stück sind versteckt. Wer alle findet, bekommt einen dicken Bonus." },

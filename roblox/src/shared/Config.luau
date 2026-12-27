@@ -27,6 +27,16 @@ Config.Fahrzeuge = {
 	{ id = "monster", name = "Monstertruck", preis = 8000, tempo = 90, schub = 75, lenkung = 2, breite = 9, laenge = 15, rad = 2.8, farbe = Color3.fromRGB(150, 80, 220), art = "pickup" },
 } :: { Fahrzeug }
 
+-- Bot-Autos auf den Straßen und Autos in Garagen
+Config.Verkehr = {
+	anzahl = 24, tempo = 30,
+	arten = { "kleinwagen", "kleinwagen", "kleinwagen", "pickup", "pickup", "sportwagen" },
+	farben = {
+		Color3.fromRGB(225, 225, 230), Color3.fromRGB(70, 75, 85), Color3.fromRGB(200, 60, 55), Color3.fromRGB(60, 110, 190),
+		Color3.fromRGB(70, 150, 90), Color3.fromRGB(240, 180, 60), Color3.fromRGB(235, 130, 60), Color3.fromRGB(120, 190, 210),
+	},
+}
+
 Config.Huete = {
 	{ id = "", name = "Kein Hut", preis = 0 },
 	{ id = "kappe", name = "Kappe", preis = 60 },

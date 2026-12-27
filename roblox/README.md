@@ -8,7 +8,15 @@ Ein Roblox-Spiel mit wackeligen Knollis: jobben, Autos kaufen, Häuser beziehen,
 2. `Wackelhausen.rbxl` herunterladen und doppelklicken.
 3. In Studio auf **Play** (F5) drücken.
 
-Mit Freunden: **File → Publish to Roblox**, danach im Creator Dashboard den Zugriff freigeben.
+### Mit Freunden spielen
+
+1. In Studio **File → Publish to Roblox** wählen und dem Spiel einen Namen geben.
+2. Im [Creator Dashboard](https://create.roblox.com/dashboard/creations) das Spiel öffnen und dort die Zielgruppe bzw. den Zugriff auf Freunde oder öffentlich stellen.
+3. Dort lässt sich auch einstellen, wie viele Spieler auf einen Server passen.
+4. Den Link des Spiels an Freunde schicken. Wer auf demselben Server ist, spielt zusammen.
+
+Ohne Veröffentlichen testen: in Studio im Reiter **Test** einen lokalen Server mit 2 Spielern starten.
+
 Spielstände werden erst im veröffentlichten Spiel gespeichert. Zum Testen in Studio:
 **Game Settings → Security → Enable Studio Access to API Services**.
 
@@ -29,6 +37,11 @@ Fahrzeuge, Kleidung, Zuhause und Hilfe liegen auf den Tasten 1 bis 4. **M** öff
 - **14 Jobs auf der ganzen Insel:** Pizza, Eis und Pakete liefern, Müll, Äpfel, Holz und Koffer sammeln, Feuer löschen, Blumen gießen, Angeln, Taxi, Bus, Stadtrennen und Inselrallye
 - **Eine runde Insel** mit Buchten, geschwungenen Straßen, die über Hügel führen, und einem Serpentinenweg: Innenstadt, Bergland, Wald, Flughafen, Bauernland, Seedorf, Kirmes, Südstrand und eine Leuchtturminsel mit Brücke
 - **5 Fahrzeuge** vom Roller (gratis) bis zum Monstertruck
+- **Verkehr:** 24 Bot-Autos fahren auf den Straßen. Davorstellen, dann halten sie an; mit E den Fahrer rausziehen und selbst fahren
+- **45 Garagen** mit Autos zum Klauen
+- Liegt dein Auto auf dem Dach, dreht es sich nach 5 Sekunden von selbst um
+- Spieler, Bewohner und Passanten sind fest, man läuft nicht durch sie hindurch
+- Eine unsichtbare Grenze rund um die Insel
 - **6 Häuser**, die Miete bringen und Startpunkt werden
 - **6 Hüte**, dazu Haut- und Anzugfarben
 - 25 versteckte goldene Enten, Fußball mit Toren, Trampoline, Rutsche, Tag und Nacht
