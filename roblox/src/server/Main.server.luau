@@ -17,6 +17,7 @@ local Greifen = require(script.Parent.Greifen)
 local Fuhrpark = require(script.Parent.Fuhrpark)
 local Berufe = require(script.Parent.Berufe)
 local Verkehr = require(script.Parent.Verkehr)
+local Paesse = require(script.Parent.Paesse)
 
 ---------------------------------------------------------------- Welt
 if not workspace:FindFirstChild("Stadt") then
@@ -132,7 +133,10 @@ local function sendeProfil(spieler: Player)
 	if not p then
 		return
 	end
-	Netz.Nachricht:FireClient(spieler, "Profil", p)
+	-- Gekaufte Pässe reisen mit, gehören aber nicht in den Spielstand
+	local kopie: any = table.clone(p)
+	kopie.paesse = Paesse.liste(spieler)
+	Netz.Nachricht:FireClient(spieler, "Profil", kopie)
 	local stats = spieler:FindFirstChild("leaderstats")
 	local geld = stats and stats:FindFirstChild("Geld")
 	if geld and geld:IsA("IntValue") then
@@ -140,6 +144,7 @@ local function sendeProfil(spieler: Player)
 	end
 end
 Daten.geaendert.Event:Connect(sendeProfil)
+Paesse.geaendert = sendeProfil
 
 local function betritt(spieler: Player)
 	if Daten.hole(spieler) then
@@ -156,6 +161,7 @@ local function betritt(spieler: Player)
 	geld.Parent = stats
 	stats.Parent = spieler
 	sendeProfil(spieler)
+	task.spawn(Paesse.lade, spieler)
 	for _, anderer in Players:GetPlayers() do
 		if anderer ~= spieler then
 			Netz.sage(anderer, `{spieler.DisplayName} ist jetzt auch in Wackelhausen!`)
@@ -173,6 +179,7 @@ Players.PlayerRemoving:Connect(function(spieler)
 	Berufe.vergiss(spieler)
 	Greifen.lasse(spieler)
 	Fuhrpark.vergiss(spieler)
+	Paesse.vergiss(spieler)
 	aktionsZeit[spieler] = nil
 	Daten.speichere(spieler)
 	Daten.vergiss(spieler)
@@ -292,7 +299,13 @@ aktionen.fahrzeug = function(spieler, p, id)
 	if not def then
 		return
 	end
-	if p.fahrzeuge[def.id] then
+	if def.robux then
+		if Paesse.hat(spieler, def) then
+			Fuhrpark.rufe(spieler, def.id)
+		else
+			Paesse.kaufe(spieler, def)
+		end
+	elseif p.fahrzeuge[def.id] then
 		Fuhrpark.rufe(spieler, def.id)
 	elseif not nahe(spieler, "fahrzeuge") then
 		Netz.sage(spieler, "Neue Fahrzeuge gibt es im Autohaus.", "fehler")

@@ -1,13 +1,16 @@
 --!strict
 -- Fahrphysik: läuft beim Fahrer, die anderen sehen das Ergebnis über die normale Übertragung.
 local CollectionService = game:GetService("CollectionService")
+local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 local Config = require(ReplicatedStorage:WaitForChild("Gemeinsam"):WaitForChild("Config"))
 
 local Fahren = {}
 local ich = Players.LocalPlayer
+Fahren.hinweis = nil :: ((string) -> ())?
 local strahl = RaycastParams.new()
 strahl.FilterType = Enum.RaycastFilterType.Exclude
 strahl.RespectCanCollide = true -- Linien, Laub und Ähnliches sind kein Boden
@@ -20,6 +23,95 @@ end
 local UMDREHEN = 5
 local liegtSeit = 0
 
+---------------------------------------------------------------- Fliegen
+local hoch, runter = false, false
+local gebunden = false
+local steigt = 0 -- Steiggeschwindigkeit
+local STEIGEN = 42
+local VOR_SPRINGEN = 3000 -- vor der normalen Sprungtaste, sonst würde man beim Steigen aussteigen
+
+local function binde(an: boolean)
+	if gebunden == an then
+		return
+	end
+	gebunden = an
+	hoch, runter, steigt = false, false, 0
+	if not an then
+		for _, name in { "SchlittenHoch", "SchlittenRunter", "SchlittenRaus" } do
+			ContextActionService:UnbindAction(name)
+		end
+		return
+	end
+	ContextActionService:BindActionAtPriority("SchlittenHoch", function(_, zustand)
+		hoch = zustand == Enum.UserInputState.Begin
+		return Enum.ContextActionResult.Sink
+	end, true, VOR_SPRINGEN, Enum.KeyCode.Space, Enum.KeyCode.ButtonA)
+	ContextActionService:SetTitle("SchlittenHoch", "Hoch")
+	ContextActionService:BindActionAtPriority("SchlittenRunter", function(_, zustand)
+		runter = zustand == Enum.UserInputState.Begin
+		return Enum.ContextActionResult.Sink
+	end, true, VOR_SPRINGEN, Enum.KeyCode.LeftShift, Enum.KeyCode.C, Enum.KeyCode.ButtonB)
+	ContextActionService:SetTitle("SchlittenRunter", "Runter")
+	ContextActionService:BindActionAtPriority("SchlittenRaus", function(_, zustand)
+		local h = ich.Character and ich.Character:FindFirstChildOfClass("Humanoid")
+		if zustand == Enum.UserInputState.Begin and h then
+			h.Jump = true
+		end
+		return Enum.ContextActionResult.Sink
+	end, false, VOR_SPRINGEN, Enum.KeyCode.X, Enum.KeyCode.ButtonY)
+	if Fahren.hinweis then
+		local touch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+		Fahren.hinweis(if touch
+			then "Flieg los! Hoch und Runter sind Knöpfe, Springen heißt aussteigen."
+			else "Flieg los! Leertaste = hoch, Shift = runter, X = aussteigen")
+	end
+end
+
+local function fliege(sitz: VehicleSeat, modell: Model, chassis: BasePart, def: Config.Fahrzeug, dt: number)
+	local cf = chassis.CFrame
+	local vorn = Vector3.new(cf.LookVector.X, 0, cf.LookVector.Z)
+	vorn = if vorn.Magnitude > 0.1 then vorn.Unit else Vector3.zAxis
+	local rechts = Vector3.new(-vorn.Z, 0, vorn.X)
+	local v = chassis.AssemblyLinearVelocity
+	local gas, lenk = sitz.ThrottleFloat, sitz.SteerFloat
+
+	local vor = naehere(vorn:Dot(v), if gas >= 0 then gas * def.tempo else gas * def.tempo * 0.35, dt * (if gas == 0 then def.schub * 0.7 else def.schub))
+	local quer = rechts:Dot(v) * math.exp(-4 * dt)
+
+	-- Abstand der Kufen zum Boden, bei Fahrt etwas vorausschauen
+	strahl.FilterDescendantsInstances = { modell, ich.Character :: Instance }
+	local frei = math.huge
+	for _, ort in { cf.Position, cf.Position + vorn * math.clamp(vor * 0.3, 0, 30) } do
+		local boden = workspace:Raycast(ort + Vector3.new(0, 3, 0), Vector3.new(0, -40, 0), strahl)
+		if boden then
+			frei = math.min(frei, cf.Position.Y - boden.Position.Y - 0.6 - def.rad * 1.9)
+		end
+	end
+	local soll = (if hoch then STEIGEN else 0) - (if runter then STEIGEN else 0)
+	if frei < 4 and math.abs(vor) > 12 then
+		soll = math.max(soll, (4 - frei) * 6) -- über Hügel gleiten statt hineinzufahren
+	elseif frei < 6 and soll < 0 then
+		soll = math.max(soll, -math.max(frei, 0) * 4) -- sanft aufsetzen
+	end
+	if cf.Position.Y < 2 then
+		soll = math.max(soll, 10) -- nicht ins Meer tauchen
+	end
+	soll = math.min(soll, (Config.FlugHoehe - cf.Position.Y) * 2)
+	steigt = naehere(steigt, math.clamp(soll, -STEIGEN, STEIGEN), dt * 110)
+	-- Die Schwerkraft dieses Bildes gleich mit ausgleichen, dann schwebt er ruhig auf der Stelle
+	chassis.AssemblyLinearVelocity = vorn * vor + rechts * quer + Vector3.new(0, steigt + workspace.Gravity * dt / 2, 0)
+
+	-- In die Kurve legen, beim Steigen die Nase heben
+	local auf = (Vector3.yAxis + rechts * lenk * 0.35 * math.clamp(vor / def.tempo, 0, 1) - vorn * steigt / STEIGEN * 0.25).Unit
+	local kippen = cf.UpVector:Cross(auf)
+	if cf.UpVector.Y < -0.9 then
+		kippen = cf.LookVector
+	end
+	local dreh = chassis.AssemblyAngularVelocity.Y
+	dreh += (-lenk * def.lenkung - dreh) * math.min(1, dt * 6)
+	chassis.AssemblyAngularVelocity = Vector3.new(0, dreh, 0) + kippen * 6
+end
+
 local function fahre(sitz: VehicleSeat, dt: number)
 	local modell = sitz.Parent
 	local chassis = if modell and modell:IsA("Model") then modell.PrimaryPart else nil
@@ -28,6 +120,10 @@ local function fahre(sitz: VehicleSeat, dt: number)
 	end
 	local def = Config.finde(Config.Fahrzeuge, tostring(modell:GetAttribute("Fahrzeug"))) :: Config.Fahrzeug?
 	if not def then
+		return
+	end
+	if def.fliegt then
+		fliege(sitz, modell :: Model, chassis, def, dt)
 		return
 	end
 	local cf = chassis.CFrame
@@ -77,6 +173,9 @@ function Fahren.starte()
 	RunService.Stepped:Connect(function(_, dt)
 		local h = ich.Character and ich.Character:FindFirstChildOfClass("Humanoid")
 		local sitz = h and h.SeatPart
+		local faehrt = sitz and sitz:IsA("VehicleSeat") and sitz.Parent
+		local def: Config.Fahrzeug? = if faehrt then Config.finde(Config.Fahrzeuge, tostring(faehrt:GetAttribute("Fahrzeug"))) :: any else nil
+		binde(def ~= nil and def.fliegt == true)
 		if sitz and sitz:IsA("VehicleSeat") then
 			fahre(sitz, math.min(dt, 1 / 20))
 		end

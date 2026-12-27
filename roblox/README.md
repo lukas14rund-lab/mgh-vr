@@ -37,6 +37,7 @@ Fahrzeuge, Kleidung, Zuhause und Hilfe liegen auf den Tasten 1 bis 4. **M** öff
 - **14 Jobs auf der ganzen Insel:** Pizza, Eis und Pakete liefern, Müll, Äpfel, Holz und Koffer sammeln, Feuer löschen, Blumen gießen, Angeln, Taxi, Bus, Stadtrennen und Inselrallye
 - **Eine runde Insel** mit Buchten, geschwungenen Straßen, die über Hügel führen, und einem Serpentinenweg: Innenstadt, Bergland, Wald, Flughafen, Bauernland, Seedorf, Kirmes, Südstrand und eine Leuchtturminsel mit Brücke
 - **5 Fahrzeuge** vom Roller (gratis) bis zum Monstertruck
+- **Fliegender Weihnachtsschlitten** für 199 Robux (Game-Pass): Leertaste steigt, Shift sinkt, X steigt aus
 - **Verkehr:** 24 Bot-Autos fahren auf den Straßen. Davorstellen, dann halten sie an; mit E den Fahrer rausziehen und selbst fahren
 - **45 Garagen** mit Autos zum Klauen
 - Liegt dein Auto auf dem Dach, dreht es sich nach 5 Sekunden von selbst um
@@ -47,6 +48,14 @@ Fahrzeuge, Kleidung, Zuhause und Hilfe liegen auf den Tasten 1 bis 4. **M** öff
 - **6 Häuser**, die Miete bringen und Startpunkt werden
 - **6 Hüte**, dazu Haut- und Anzugfarben
 - 25 versteckte goldene Enten, Fußball mit Toren, Trampoline, Rutsche, Tag und Nacht
+
+## Schlitten für Robux verkaufen
+
+1. Das Spiel veröffentlichen (siehe oben).
+2. Im [Creator Dashboard](https://create.roblox.com/dashboard/creations) das Spiel öffnen, unter **Monetization → Passes** einen Pass anlegen, zum Verkauf freigeben und den Preis auf 199 stellen.
+3. Die Nummer des Passes in `src/shared/Config.luau` beim Schlitten als `passId` eintragen, neu bauen und wieder veröffentlichen.
+
+Solange `passId` 0 ist, kann niemand den Schlitten kaufen. In Studio lässt er sich dann kostenlos probefliegen.
 
 ## Ändern
 

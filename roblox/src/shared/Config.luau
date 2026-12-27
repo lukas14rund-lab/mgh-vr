@@ -4,6 +4,7 @@
 export type Fahrzeug = {
 	id: string, name: string, preis: number, tempo: number, schub: number, lenkung: number,
 	breite: number, laenge: number, rad: number, farbe: Color3, art: string,
+	robux: number?, passId: number?, fliegt: boolean?,
 }
 export type Hut = { id: string, name: string, preis: number }
 export type Haus = { id: string, name: string, preis: number, miete: number }
@@ -16,6 +17,7 @@ Config.SprungHoehe = 8
 Config.GreifWeite = 9
 Config.WurfTempo = 55
 Config.TagInMinuten = 16
+Config.FlugHoehe = 190 -- höher steigt der Schlitten nicht
 Config.EntenLohn = 100
 Config.EntenBonus = 2000
 
@@ -25,6 +27,9 @@ Config.Fahrzeuge = {
 	{ id = "pickup", name = "Pick-up", preis = 1200, tempo = 72, schub = 50, lenkung = 1.9, breite = 7.5, laenge = 15, rad = 1.6, farbe = Color3.fromRGB(70, 130, 220), art = "pickup" },
 	{ id = "sportwagen", name = "Sportwagen", preis = 3500, tempo = 105, schub = 85, lenkung = 2.1, breite = 7, laenge = 14, rad = 1.2, farbe = Color3.fromRGB(230, 50, 60), art = "auto" },
 	{ id = "monster", name = "Monstertruck", preis = 8000, tempo = 90, schub = 75, lenkung = 2, breite = 9, laenge = 15, rad = 2.8, farbe = Color3.fromRGB(150, 80, 220), art = "pickup" },
+	-- Kostet echte Robux. passId ist die Nummer des Game-Passes aus dem Creator Dashboard (0 = noch keiner).
+	-- "robux" ist nur die Anzeige im Laden, der wirkliche Preis wird beim Pass eingestellt.
+	{ id = "schlitten", name = "Weihnachtsschlitten", preis = 0, robux = 199, passId = 0, fliegt = true, tempo = 120, schub = 60, lenkung = 1.5, breite = 6, laenge = 11, rad = 1.2, farbe = Color3.fromRGB(190, 30, 40), art = "schlitten" },
 } :: { Fahrzeug }
 
 -- Bot-Autos auf den Straßen und Autos in Garagen

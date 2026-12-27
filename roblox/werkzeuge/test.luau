@@ -153,9 +153,15 @@ end
 local gespeichert = {}
 local stadtTags
 local tasten: any = {}
+local imStudio, hatPass, kaufFenster = false, {}, nil
 local dienste: any = {
 	Players = Spieler,
-	RunService = { Stepped = signal(), Heartbeat = signal() },
+	RunService = { Stepped = signal(), Heartbeat = signal(), IsStudio = function() return imStudio end },
+	MarketplaceService = {
+		PromptGamePassPurchaseFinished = signal(),
+		UserOwnsGamePassAsync = function(_, _, pass) return hatPass[pass] == true end,
+		PromptGamePassPurchase = function(_, _, pass) kaufFenster = pass end,
+	},
 	CollectionService = {
 		GetTagged = function(_, tag)
 			local r = {}
@@ -189,7 +195,7 @@ local dienste: any = {
 		SetAsync = function(_, k, w) gespeichert[k] = w end,
 	} end },
 	UserInputService = { TouchEnabled = HANDY, KeyboardEnabled = not HANDY, InputBegan = signal(), LastInputTypeChanged = signal(), InputChanged = signal(), InputEnded = signal() },
-	ContextActionService = { BindAction = function(_, name, fn) tasten[name] = fn end, BindActionAtPriority = function(_, name, fn) tasten[name] = fn end, UnbindAction = function(_, name) tasten[name] = nil end },
+	ContextActionService = { BindAction = function(_, name, fn) tasten[name] = fn end, BindActionAtPriority = function(_, name, fn) tasten[name] = fn end, UnbindAction = function(_, name) tasten[name] = nil end, SetTitle = function() end },
 	TweenService = { Create = function() return { Play = function() end, Completed = signal() } end },
 }
 local spiel = { BindToClose = function() end, GetService = function(_, n) return dienste[n] or place:GetService(n) end }
@@ -791,6 +797,81 @@ do
 		if wandBei(-1105 + (-1322 + 1105) * t, 657 + (719 - 657) * t, 9) then zu += 1 end
 	end
 	pruefe("Brücke ist offen", zu == 0, zu)
+end
+
+---------------------------------------------------------------- Weihnachtsschlitten
+do
+	local def = lade(place:GetService("ReplicatedStorage").Gemeinsam.Config).Fahrzeuge[6]
+	local function anzahl() return #workspace.Fahrzeuge:GetChildren() end
+	geh(V.new(0, 2.6, 60))
+	def.passId = 0
+	sende("fahrzeug", "schlitten")
+	pruefe("Ohne Pass-Nummer kein Schlitten und kein Kauffenster", anzahl() == 0 and kaufFenster == nil)
+	def.passId = 777
+	sende("fahrzeug", "schlitten")
+	pruefe("Schlitten öffnet das Kauffenster", anzahl() == 0 and kaufFenster == 777, kaufFenster)
+	dienste.MarketplaceService.PromptGamePassPurchaseFinished:Fire(ich, 777, false)
+	sende("fahrzeug", "schlitten")
+	pruefe("Abgebrochener Kauf gibt nichts", anzahl() == 0)
+	dienste.MarketplaceService.PromptGamePassPurchaseFinished:Fire(ich, 777, true)
+	task.wait(0.05)
+	pruefe("Schlitten steht nicht im Spielstand", p.fahrzeuge.schlitten == nil and p.paesse == nil)
+	sende("fahrzeug", "schlitten")
+	local s = workspace.Fahrzeuge:GetChildren()[1]
+	pruefe("Gekaufter Schlitten kommt", s ~= nil and s:GetAttribute("Fahrzeug") == "schlitten")
+	sig(s.Fahrersitz.ProximityPrompt, "Triggered"):Fire(ich)
+	bilder(2)
+	pruefe("Flugtasten sind da", tasten.SchlittenHoch ~= nil and tasten.SchlittenRunter ~= nil and tasten.SchlittenRaus ~= nil)
+	local S = roblox.Enum.UserInputState
+	local sitz, c = eins(s.Fahrersitz), s.PrimaryPart
+	-- Bewegung nachrechnen: Tempo setzen lassen und den Schlitten danach verschieben
+	local function flieg(n)
+		for _ = 1, n do
+			dienste.RunService.Stepped:Fire(os.clock(), 1 / 60)
+			local v = c.T_AssemblyLinearVelocity
+			s:PivotTo(roblox.CFrame.new((v - V.new(0, workspace.Gravity / 120, 0)) / 60) * c.CFrame)
+		end
+		return c.CFrame.Position
+	end
+	local start = c.CFrame.Position.Y
+	flieg(60)
+	pruefe("Schwebt ohne Tasten ruhig", math.abs(c.CFrame.Position.Y - start) < 0.5, c.CFrame.Position.Y - start)
+	tasten.SchlittenHoch("SchlittenHoch", S.Begin)
+	pruefe("Leertaste steigt", flieg(120).Y > start + 50, c.CFrame.Position.Y)
+	pruefe("Höhengrenze hält", flieg(600).Y < 195, c.CFrame.Position.Y)
+	tasten.SchlittenHoch("SchlittenHoch", S.End)
+	flieg(30)
+	local vorher = c.CFrame.Position
+	sitz.T_ThrottleFloat = 1
+	flieg(180)
+	pruefe("Fliegt nach vorn und bleibt oben", (c.CFrame.Position - vorher):Dot(c.CFrame.LookVector) > 150 and math.abs(c.CFrame.Position.Y - vorher.Y) < 3, c.CFrame.Position - vorher)
+	sitz.T_SteerFloat = 1
+	flieg(20)
+	pruefe("Rechts lenken dreht auch in der Luft nach rechts", c.T_AssemblyAngularVelocity.Y < -0.5)
+	sitz.T_SteerFloat, sitz.T_ThrottleFloat = 0, 0
+	flieg(240)
+	tasten.SchlittenRunter("SchlittenRunter", S.Begin)
+	flieg(600)
+	pruefe("Shift landet sanft auf dem Boden", c.CFrame.Position.Y > 2 and c.CFrame.Position.Y < 4, c.CFrame.Position.Y)
+	tasten.SchlittenRunter("SchlittenRunter", S.End)
+	-- Rennen: an jedem Punkt vorbeifliegen bringt nichts
+	drueck("job:rennen")
+	takt()
+	pruefe("Schlitten zählt im Rennen nicht", string.find(auftrag().text, "Schlitten") ~= nil, auftrag().text)
+	sende("abbrechen")
+	imStudio, def.passId = true, 0
+	pruefe("In Studio kostenlos zum Testen", lade(server.Paesse).hat({ Parent = workspace, UserId = 1 }, def))
+	imStudio, def.passId = false, 777
+	tasten.SchlittenRaus("SchlittenRaus", S.Begin)
+	pruefe("X steigt aus", ich.Character.Humanoid.Jump == true)
+	ich.Character.Humanoid.Jump = false
+	ich.Character.Humanoid.T_SeatPart = nil
+	sitz.T_Occupant = nil
+	bilder(2)
+	pruefe("Danach springt die Leertaste wieder", tasten.SchlittenHoch == nil)
+	Fuhrpark.entferne(ich)
+	def.passId = 0
+	task.wait(2.1) -- Pause zwischen zwei Rufen
 end
 
 ---------------------------------------------------------------- Fahrzeug und Taxi

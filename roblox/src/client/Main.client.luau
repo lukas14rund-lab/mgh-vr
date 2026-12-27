@@ -29,6 +29,9 @@ Nachricht.OnClientEvent:Connect(function(art: string, daten: any)
 	end
 end)
 
+Fahren.hinweis = function(text)
+	Oberflaeche.hinweis(text, "info")
+end
 Animator.starte()
 Fahren.starte()
 Steuerung.starte()

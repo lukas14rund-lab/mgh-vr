@@ -381,6 +381,13 @@ function taktRennen(spieler: Player, a: Auftrag, wurzel: BasePart)
 	if not ziel then
 		return
 	end
+	-- Fliegen wäre geschummelt, gerade weil der Schlitten echtes Geld kostet
+	local h = Netz.humanoid(spieler)
+	local gefaehrt = h and h.SeatPart and h.SeatPart.Parent
+	if gefaehrt and gefaehrt:GetAttribute("Fahrzeug") == "schlitten" then
+		zeige(spieler, a, "Der Schlitten zählt im Rennen nicht. Nimm ein Auto!", ziel.Position)
+		return
+	end
 	if flach(wurzel.Position, ziel.Position) < 20 then
 		a.schritt += 1
 		if a.schritt > gesamt then

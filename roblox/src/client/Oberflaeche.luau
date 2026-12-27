@@ -194,6 +194,7 @@ local HILFE = {
 	{ "Greifen und werfen", "Linksklick oder F greift, Q wirft. Alle Tasten stehen unten in der Leiste, du kannst sie auch anklicken." },
 	{ "Umfallen", "R, B oder der Knopf. Einfach so, weil es lustig ist." },
 	{ "Fahrzeuge", "Den Roller hast du schon. Ruf ihn über das Fahrzeug-Menü. Mehr gibt es im Autohaus." },
+	{ "Fliegender Schlitten", "Ganz oben im Fahrzeug-Menü, kostet echte Robux. W/A/S/D fliegt, Leertaste steigt, Shift sinkt, X steigt aus." },
 	{ "Autos schnappen", "Stell dich vor ein fahrendes Auto, dann hält es an. Mit E ziehst du den Fahrer raus. In Garagen stehen Autos zum Klauen. Liegt dein Auto auf dem Dach, dreht es sich nach 5 Sekunden um." },
 	{ "Häuser", "Sechs Häuser stehen zum Verkauf. Sie bringen jede Minute Miete und werden dein Startpunkt." },
 	{ "Karte", "Unten links siehst du deine Umgebung. M öffnet die ganze Stadt: Mausrad zoomt, Ziehen verschiebt. Gelb ist dein Job-Ziel, grün sind Mitspieler." },
@@ -203,7 +204,22 @@ local HILFE = {
 local bauen: { [string]: () -> () } = {}
 bauen.fahrzeuge = function()
 	fensterTitel.Text = "Fahrzeuge"
+	-- Der Schlitten steht ganz oben, danach alles für Spielgeld
 	for _, f in Config.Fahrzeuge do
+		if f.robux then
+			local hat = profil.paesse and profil.paesse[f.id]
+			eintrag("🎄 " .. f.name, "Fliegt über die ganze Insel!", f.farbe, if hat then "Rufen" else `{f.robux} Robux`, if hat then GRUEN else rgb(190, 40, 50), function()
+				Aktion:FireServer("fahrzeug", f.id)
+				if hat then
+					schliesse()
+				end
+			end)
+		end
+	end
+	for _, f in Config.Fahrzeuge do
+		if f.robux then
+			continue
+		end
 		local hat = profil.fahrzeuge[f.id]
 		eintrag(f.name, `Tempo {f.tempo}`, f.farbe, if hat then "Rufen" else `{f.preis} $`, if hat then GRUEN else BLAU, function()
 			Aktion:FireServer("fahrzeug", f.id)
