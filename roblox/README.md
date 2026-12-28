@@ -53,6 +53,10 @@ Fahrzeuge, Kleidung, Zuhause und Hilfe liegen auf den Tasten 1 bis 4. **M** öff
 - **6 Hüte**, dazu 16 Farben für die Figur
 - 25 versteckte goldene Enten, Fußball mit Toren, Trampoline, Rutsche, Tag und Nacht
 
+## Owner-Menü
+
+Wer das Spiel veröffentlicht hat, bekommt „👑 OWNER“ über dem Namen und oben neben dem Chat den Knopf **👑 Mod**: Geld geben, fliegen, Fahrzeuge rufen, hinbeamen, Mitspieler verwalten, Uhrzeit. Der Server prüft das über die Konto-Nummer des Besitzers (`src/server/Besitzer.luau`), andere Spieler kommen nicht heran. In einer noch nicht veröffentlichten Datei hat man das Menü in Studio immer.
+
 ## Schlitten für Robux verkaufen
 
 1. Das Spiel veröffentlichen (siehe oben).

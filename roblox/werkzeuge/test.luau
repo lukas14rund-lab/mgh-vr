@@ -120,6 +120,7 @@ roblox.implementMethod("Workspace", "GetServerTimeNow", function() return os.clo
 local ich = roblox.Instance.new("Player")
 ich.Name = "Testi"
 ich.UserId = 42
+ich.DisplayName = "Testi"
 feld("Player", "Character", nil)
 ereignis("Player", "CharacterAdded")
 local pg = roblox.Instance.new("Folder")
@@ -196,9 +197,10 @@ local dienste: any = {
 	} end },
 	UserInputService = { TouchEnabled = HANDY, KeyboardEnabled = not HANDY, InputBegan = signal(), LastInputTypeChanged = signal(), InputChanged = signal(), InputEnded = signal() },
 	ContextActionService = { BindAction = function(_, name, fn) tasten[name] = fn end, BindActionAtPriority = function(_, name, fn) tasten[name] = fn end, UnbindAction = function(_, name) tasten[name] = nil end, SetTitle = function() end },
+	GuiService = { TopbarInset = { Min = roblox.Vector2.new(110, 0), Max = roblox.Vector2.new(1000, 58) }, GetPropertyChangedSignal = function() return signal() end },
 	TweenService = { Create = function() return { Play = function() end, Completed = signal() } end },
 }
-local spiel = { BindToClose = function() end, GetService = function(_, n) return dienste[n] or place:GetService(n) end }
+local spiel = { CreatorId = 42, CreatorType = roblox.Enum.CreatorType.User, BindToClose = function() end, GetService = function(_, n) return dienste[n] or place:GetService(n) end }
 
 local nachrichten = {}
 roblox.implementMethod("RemoteEvent", "FireClient", function(r, an, art, daten)
@@ -964,6 +966,72 @@ do
 	bilder(1)
 	pruefe("Brücke geht wieder zu", gesehen.auf and gesehen.offen and gesehen.ab and o:GetAttribute("Zustand") == "zu" and math.abs(fluegel[1].CFrame.RightVector.Y) < 0.01, o:GetAttribute("Zustand"))
 	for k, w in alt do cfg[k] = w end
+end
+
+---------------------------------------------------------------- Owner-Schild und Mod-Menü
+do
+	local Besitzer = lade(server.Besitzer)
+	local cfg = lade(place:GetService("ReplicatedStorage").Gemeinsam.Config)
+	local menue = pg:FindFirstChild("Modmenue")
+	pruefe("Owner hat Menü und Schild", menue ~= nil and ich.Character.Head:FindFirstChild("OwnerSchild") ~= nil)
+	local function klick(name)
+		task.wait(0.1)
+		sig(menue:FindFirstChild(name, true), "Activated"):Fire()
+		task.wait(0.03)
+	end
+	pruefe("Menü ist anfangs zu", menue.Fenster.Visible == false)
+	klick("ModKnopf")
+	pruefe("Mod-Knopf öffnet das Menü", menue.Fenster.Visible == true)
+	local vorher = p.geld
+	klick("+1000 $")
+	pruefe("Geld geben", p.geld == vorher + 1000, p.geld - vorher)
+	for _, w in { -5, 0 / 0, 1e12, "viel", {} } do sende("mod", { was = "geld", ziel = 42, menge = w }) end
+	sende("mod", "quatsch")
+	sende("mod", { was = "gibtsnicht" })
+	pruefe("Unsinnige Mengen ändern nichts", p.geld == vorher + 1000, p.geld)
+	p.geld = vorher
+
+	-- Ein anderer Spieler darf nichts davon
+	local fremd = { UserId = 7, Parent = true, DisplayName = "Fremd" }
+	Besitzer.tue(fremd, { was = "geld", ziel = 42, menge = 1000 })
+	Besitzer.tue(fremd, { was = "zeit", menge = 3 })
+	pruefe("Andere Spieler sind keine Owner", Besitzer.ist(fremd) == false and p.geld == vorher and place:GetService("Lighting").ClockTime ~= 3)
+
+	ich.Character.Humanoid.MoveDirection = V.zero -- liefert Roblox immer mit
+	klick("Fliegen")
+	bilder(2)
+	pruefe("Fliegen an", ich.Character:GetAttribute("Fliegt") == true and ich.Character.Humanoid.PlatformStand == true and tasten.FlugHoch ~= nil)
+	tasten.FlugHoch("FlugHoch", roblox.Enum.UserInputState.Begin)
+	bilder(60)
+	pruefe("Leertaste fliegt hoch", ich.Character.PrimaryPart.T_AssemblyLinearVelocity.Y > 40, ich.Character.PrimaryPart.T_AssemblyLinearVelocity)
+	ich.Character.Humanoid.MoveDirection = V.new(1, 0, 0)
+	tasten.FlugHoch("FlugHoch", roblox.Enum.UserInputState.End)
+	bilder(90)
+	pruefe("Laufen steuert den Flug", ich.Character.PrimaryPart.T_AssemblyLinearVelocity.X > 80, ich.Character.PrimaryPart.T_AssemblyLinearVelocity)
+	ich.Character.Humanoid.MoveDirection = V.zero
+	klick("Fliegen")
+	bilder(2)
+	pruefe("Fliegen aus", ich.Character.Humanoid.PlatformStand == false and tasten.FlugHoch == nil)
+	ich.Character.PrimaryPart.T_AssemblyLinearVelocity = V.zero
+
+	klick("Turbo")
+	pruefe("Turbo-Tempo", ich.Character.Humanoid.WalkSpeed == cfg.LaufTempo * 4)
+	klick("Normal")
+	for _, seite in { "👥 Spieler", "🌍 Welt", "🚗 Fahrzeuge", "📍 Orte" } do
+		klick(seite)
+		pruefe("Seite " .. seite, #menue.Fenster.Inhalt:GetDescendants() > 6)
+	end
+	for i, o in cfg.ModOrte do
+		sende("mod", { was = "ort", nr = i })
+		local w = ich.Character.PrimaryPart.CFrame.Position
+		pruefe("Beamen: " .. o.name, math.abs(w.X - o.x) < 1 and math.abs(w.Z - o.z) < 1)
+	end
+	geh(V.new(0, 2.6, 60))
+	klick("🚗 Fahrzeuge")
+	klick("Weihnachtsschlitten")
+	pruefe("Owner ruft den Schlitten gratis", #workspace.Fahrzeuge:GetChildren() == 1 and p.fahrzeuge.schlitten == nil)
+	Fuhrpark.entferne(ich)
+	task.wait(2.1)
 end
 
 ---------------------------------------------------------------- Weihnachtsschlitten

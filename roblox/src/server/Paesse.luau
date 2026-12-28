@@ -57,6 +57,11 @@ function Paesse.hat(spieler: Player, def: Config.Fahrzeug): boolean
 	return hat == true
 end
 
+-- Ohne Kauf freigeben, bis der Spieler geht (nur für den Besitzer des Spiels gedacht)
+function Paesse.schenke(spieler: Player, id: string)
+	merke(spieler, id)
+end
+
 function Paesse.lade(spieler: Player)
 	for _, def in Config.Fahrzeuge do
 		if def.robux then

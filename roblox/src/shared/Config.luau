@@ -19,6 +19,13 @@ Config.WurfTempo = 55
 Config.TagInMinuten = 16
 Config.FlugHoehe = 190 -- höher steigt der Schlitten nicht
 Config.ZiplineTempo = 110
+Config.OwnerFlugTempo = 90
+-- Ziele im Mod-Menü des Besitzers
+Config.ModOrte = {
+	{ name = "Stadtpark", x = -80, z = -42 }, { name = "Berggipfel", x = 2354, z = 6 }, { name = "Weihnachtsmarkt", x = 2010, z = 347 },
+	{ name = "Klappbrücke", x = 1300, z = 150 }, { name = "Flughafen", x = 857, z = -561 }, { name = "Kirmes", x = -650, z = 565 },
+	{ name = "Strand", x = 10, z = 1012 }, { name = "Leuchtturm", x = -1400, z = 740 }, { name = "Hochhausdach", x = 128, z = -120 },
+}
 Config.EntenLohn = 100
 Config.EntenBonus = 2000
 

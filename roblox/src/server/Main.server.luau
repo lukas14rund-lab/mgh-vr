@@ -19,6 +19,7 @@ local Berufe = require(script.Parent.Berufe)
 local Verkehr = require(script.Parent.Verkehr)
 local Paesse = require(script.Parent.Paesse)
 local Klappbruecke = require(script.Parent.Klappbruecke)
+local Besitzer = require(script.Parent.Besitzer)
 
 ---------------------------------------------------------------- Welt
 if not workspace:FindFirstChild("Stadt") then
@@ -123,6 +124,7 @@ local function erscheine(spieler: Player)
 	h.JumpHeight = Config.SprungHoehe
 	aussehen(spieler)
 	figur:PivotTo(startort(spieler))
+	Besitzer.schild(spieler)
 	h.Died:Once(function()
 		task.wait(2)
 		erscheine(spieler)
@@ -137,6 +139,7 @@ local function sendeProfil(spieler: Player)
 	-- Gekaufte Pässe reisen mit, gehören aber nicht in den Spielstand
 	local kopie: any = table.clone(p)
 	kopie.paesse = Paesse.liste(spieler)
+	kopie.besitzer = Besitzer.ist(spieler)
 	Netz.Nachricht:FireClient(spieler, "Profil", kopie)
 	local stats = spieler:FindFirstChild("leaderstats")
 	local geld = stats and stats:FindFirstChild("Geld")
@@ -181,6 +184,7 @@ Players.PlayerRemoving:Connect(function(spieler)
 	Greifen.lasse(spieler)
 	Fuhrpark.vergiss(spieler)
 	Paesse.vergiss(spieler)
+	Besitzer.vergiss(spieler)
 	aktionsZeit[spieler] = nil
 	Daten.speichere(spieler)
 	Daten.vergiss(spieler)
@@ -248,6 +252,7 @@ local function verbinde(knopf: Instance)
 		elseif art == "zipline" then
 			local h, figur = Netz.humanoid(spieler), spieler.Character
 			if h and figur and not h.SeatPart and not figur:GetAttribute("Umgefallen") then
+				figur:SetAttribute("Fliegt", nil)
 				Netz.Nachricht:FireClient(spieler, "Zipline", knopf.Parent)
 			end
 		end
@@ -343,6 +348,9 @@ aktionen.hut = function(spieler, p, id)
 	p.hut = def.id
 	aussehen(spieler)
 	sendeProfil(spieler)
+end
+aktionen.mod = function(spieler, _, wunsch)
+	Besitzer.tue(spieler, wunsch)
 end
 aktionen.farbe = function(spieler, p, nr)
 	if type(nr) == "number" and Config.FigurFarben[nr] then
