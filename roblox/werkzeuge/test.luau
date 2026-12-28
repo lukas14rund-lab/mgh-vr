@@ -419,6 +419,7 @@ do
 		end
 		return best, name
 	end
+	local ortWiese = ""
 	local schritte, stufen, hoechsteStufe, ortStufe, ohneAsphalt, gehweg = 0, 0, 0, "", 0, 0
 	for _, st in stuecke do
 		local r, l = st.cf.RightVector, st.cf.LookVector
@@ -431,6 +432,17 @@ do
 				if davor then
 					schritte += 1
 					local stufe = math.abs(y - davor)
+					-- Echte Kante oder nur steil? Immer die Hälfte mit dem größeren Sprung nehmen
+					if stufe > 0.12 then
+						local u1, u2, y1, y2 = u - 0.25, u, davor, y
+						for _ = 1, 6 do
+							local um = (u1 + u2) / 2
+							local ym = bodenBei(x0 + r.X * um, z0 + r.Z * um)
+							if math.abs(ym - y1) > math.abs(y2 - ym) then u2, y2 = um, ym else u1, y1 = um, ym end
+						end
+						stufe = math.abs(y2 - y1)
+						if stufe > 0.15 then ortWiese ..= ` {math.round(x)}/{math.round(z)}:{davorName}-{name}` end
+					end
 					if stufe > 0.15 then stufen += 1 end
 					-- Zwischen Straße und Straße oder Gehweg zählt jede Kante
 					if stufe > hoechsteStufe and name ~= "Huegel" and name ~= "Boeschung" and davorName ~= "Huegel" and davorName ~= "Boeschung" then
@@ -444,7 +456,7 @@ do
 		end
 	end
 	pruefe("Straßen und Gehwege ohne Kanten", hoechsteStufe < 0.15, `{hoechsteStufe} bei {ortStufe}`)
-	pruefe("Auch der Übergang zur Wiese ist glatt", stufen <= 5, `{stufen} von {schritte}`)
+	pruefe("Auch der Übergang zur Wiese ist glatt", stufen <= 5, `{stufen} von {schritte} {string.sub(ortWiese, 1, 500)}`)
 	pruefe("Fahrbahn ist überall Asphalt", ohneAsphalt == 0, ohneAsphalt)
 	pruefe("Alle Landstraßen haben Gehwege", gehweg > schritte * 0.05, `{gehweg} von {schritte}`)
 	-- Hügel dürfen weder Strand noch Meer zudecken
@@ -476,7 +488,7 @@ do
 	end
 	pruefe("Straßen und Häuser stehen auf Land", luft == 0, luft)
 	pruefe("14 Jobs in der Welt", jobs == 14, jobs)
-	pruefe("Alle Orte auf der Karte", orte == jobs + 2 + 6 + 1, orte)
+	pruefe("Alle Orte auf der Karte", orte == jobs + 2 + 6 + 1 + 1, orte)
 	pruefe("25 Enten", enten == 25, enten)
 end
 
@@ -487,11 +499,13 @@ pruefe("Große Karte anfangs zu", gross.Visible == false)
 taste("TasteKarte")
 pruefe("M öffnet die Karte", gross.Visible == true)
 geh(V.new(790, 3, -790))
+-- Die Karte zeigt x von -1610 bis 2850 und z von -2230 bis 2230
+local KX, KZ = (790 + 1610) / 4460, (-790 + 2230) / 4460
 bilder(2)
 local mx, my = klein.Flaeche.Position.X.Offset, klein.Flaeche.Position.Y.Offset
 local kante, halb = klein.Flaeche.Size.X.Offset, klein.Size.X.Offset / 2
-pruefe("Kleine Karte folgt der Figur", math.abs(mx + 0.75 * kante - halb) < 1 and math.abs(my + 0.25 * kante - halb) < 1, mx)
-pruefe("Pfeil auf der großen Karte", math.abs(gross.Flaeche.Zeichen.Ich.Position.X.Scale - 0.75) < 0.01)
+pruefe("Kleine Karte folgt der Figur", math.abs(mx + KX * kante - halb) < 1 and math.abs(my + KZ * kante - halb) < 1, mx)
+pruefe("Pfeil auf der großen Karte", math.abs(gross.Flaeche.Zeichen.Ich.Position.X.Scale - KX) < 0.01)
 local flaeche, rahmen = gross.Flaeche, gross.Size.X.Offset
 local E = roblox.Enum.UserInputType
 -- "CFrame", weil der Lader .Position umschreibt; Bildschirmpunkt relativ zur Rahmenecke (100, 50)
@@ -520,7 +534,7 @@ pruefe("Zwei Finger zoomen", math.abs(flaeche.Size.X.Offset / vorGroesse - 2) < 
 dienste.UserInputService.InputEnded:Fire(f1)
 dienste.UserInputService.InputEnded:Fire(f2)
 sig(gross.ZuMir, "Activated"):Fire()
-pruefe("Zu mir: Figur ist im Bild", flaeche.Position.X.Offset + 0.75 * flaeche.Size.X.Offset < rahmen and flaeche.Position.X.Offset + 0.75 * flaeche.Size.X.Offset > 0)
+pruefe("Zu mir: Figur ist im Bild", flaeche.Position.X.Offset + KX * flaeche.Size.X.Offset < rahmen and flaeche.Position.X.Offset + KX * flaeche.Size.X.Offset > 0)
 for _ = 1, 20 do dienste.UserInputService.InputChanged:Fire(eingabe(E.MouseWheel, 10, 10, -1)) end
 pruefe("Ganz herausgezoomt passt alles", math.abs(flaeche.Size.X.Offset - rahmen) <= 1 and flaeche.Position.X.Offset == 0)
 taste("TasteFahrzeuge")
@@ -650,7 +664,14 @@ do
 			if not besucht[k] then besucht[k] = true table.insert(offen, k) end
 		end
 	end
-	pruefe("Jede Straße ist erreichbar", zahl == #Verkehr.netz, zahl)
+	pruefe("Jede Straße ist erreichbar", zahl > 600, zahl)
+	-- Die Winterinsel hat ihren eigenen Rundweg, Bots fahren nicht über die Klappbrücke
+	local drueben, falsch = 0, 0
+	for i, k in Verkehr.netz do
+		if k.pos.X > 1500 then drueben += 1 end
+		if (k.pos.X > 1500) == (besucht[i] == true) then falsch += 1 end
+	end
+	pruefe("Rundweg auf der Winterinsel", drueben > 60 and falsch == 0, `{drueben}/{falsch}`)
 
 	-- Fünf Minuten fahren lassen und nachmessen, ob alle auf dem Asphalt bleiben
 	geh(V.new(0, 3, 0))
@@ -788,6 +809,7 @@ do
 			for j, a in kreise do
 				if j ~= i and (V.new(x, 0, z) - V.new(a.p.X, 0, a.p.Z)).Magnitude < a.r then innen = true end
 			end
+			if math.abs(z - 150) < 26 and x > 1318 and x < 1652 then innen = true end -- Klappbrücke, siehe unten
 			if not innen and not wandBei(x, z, 0.7) then loecher += 1 end
 		end
 	end
@@ -797,6 +819,75 @@ do
 		if wandBei(-1105 + (-1322 + 1105) * t, 657 + (719 - 657) * t, 9) then zu += 1 end
 	end
 	pruefe("Brücke ist offen", zu == 0, zu)
+end
+
+---------------------------------------------------------------- Klappbrücke
+do
+	local o = workspace.Stadt.Klappbruecke
+	local cfg = lade(place:GetService("ReplicatedStorage").Gemeinsam.Config).Bruecke
+	local alt = table.clone(cfg)
+	local fluegel, sperren, schiff, sperre = {}, {}, nil, nil
+	for _, d in o:GetChildren() do
+		if d.Name == "Fluegel" and d.Size.Y == 2 then table.insert(fluegel, d) end
+		if d.Name == "Sperre" then table.insert(sperren, d) end
+		if d.Name == "Schiff" and d.Size.Z == 34 then schiff = d end
+	end
+	local function dicht() return sperren[1].CanCollide and sperren[2].CanCollide end
+	-- An den Seiten kommt niemand vorbei, auch nicht im Wasser
+	local waende, luecken = {}, 0
+	for _, d in workspace.Stadt.Insel:GetChildren() do
+		if d.Name == "Grenze" and d.CFrame.Position.X > 1250 and d.CFrame.Position.X < 1700 then table.insert(waende, { cf = d.CFrame:Inverse(), g = d.Size }) end
+	end
+	local function wand(x, y, z)
+		for _, w in waende do
+			local q = w.cf * V.new(x, y, z)
+			if math.abs(q.X) < w.g.X / 2 + 0.5 and math.abs(q.Y) < w.g.Y / 2 and math.abs(q.Z) < w.g.Z / 2 + 0.5 then return true end
+		end
+		return false
+	end
+	for x = 1431, 1539 do
+		for _, y in { -10, 5, 150 } do
+			if not wand(x, y, 124) or not wand(x, y, 176) then luecken += 1 end
+		end
+	end
+	for z = 124, 176 do
+		if not wand(1484, -6, z) then luecken += 1 end
+	end
+	for _, x in { 1430, 1540 } do
+		for z = 90, 124 do
+			if not wand(x, 5, z) or not wand(x, 5, 300 - z) then luecken += 1 end
+		end
+	end
+	pruefe("Neben und unter der Klappbrücke ist zu", luecken == 0, luecken)
+	pruefe("Oben auf der Brücke ist frei", not wand(1484, 12, 150) and not wand(1430, 5, 150) and not wand(1540, 5, 150))
+	pruefe("Brücke ist am Anfang unten", o:GetAttribute("Zustand") == "zu" and not dicht())
+	bilder(1)
+	local flach = (fluegel[1].CFrame.LookVector - V.new(0, 0, -1)).Magnitude + math.abs(fluegel[1].CFrame.RightVector.Y)
+	pruefe("Flügel liegen flach", #fluegel == 2 and flach < 0.01, flach)
+	cfg.warnung, cfg.klappen, cfg.offen = 0.3, 0.6, 0.6
+	-- Wer auf der Brücke steht, hält sie auf
+	geh(V.new(1484, 11.5, 150))
+	o:SetAttribute("Seit", os.clock() - 10)
+	drueck("bruecke:west")
+	task.wait(1.2)
+	pruefe("Brücke wartet, solange jemand draufsteht", o:GetAttribute("Zustand") == "warnung" and not dicht(), o:GetAttribute("Zustand"))
+	geh(V.new(1400, 9, 150))
+	local hoechster, warDicht, schiffWeg, vorher, gesehen = 0, false, 0, nil, {}
+	for _ = 1, 60 do
+		task.wait(0.05)
+		bilder(1)
+		gesehen[o:GetAttribute("Zustand")] = true
+		for _, f in fluegel do hoechster = math.max(hoechster, math.abs(f.CFrame.RightVector.Y)) end
+		if hoechster > 0.5 then warDicht = warDicht or dicht() end
+		local z = schiff.CFrame.Position.Z
+		if vorher then schiffWeg += math.abs(z - vorher) end
+		vorher = z
+	end
+	pruefe("Brücke geht hoch und ist dabei gesperrt", hoechster > 0.9 and warDicht, hoechster)
+	pruefe("Schiff fährt durch", schiffWeg > 600, schiffWeg)
+	bilder(1)
+	pruefe("Brücke geht wieder zu", gesehen.auf and gesehen.offen and gesehen.ab and o:GetAttribute("Zustand") == "zu" and not dicht() and math.abs(fluegel[1].CFrame.RightVector.Y) < 0.01, o:GetAttribute("Zustand"))
+	for k, w in alt do cfg[k] = w end
 end
 
 ---------------------------------------------------------------- Weihnachtsschlitten

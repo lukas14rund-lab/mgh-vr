@@ -25,13 +25,20 @@ local LAND = {
 	{ 0, 0, 1000 }, { -820, -620, 480 }, { 200, -980, 380 }, { 900, -560, 430 }, { 1000, 150, 330 }, { 640, 620, 430 },
 	{ -720, 560, 420 }, { -1000, 0, 300 }, { -1420, 745, 110 },
 	{ -320, -880, 150 }, { -200, -930, 150 }, { 480, -900, 150 },
+	-- Winterinsel im Osten, nur über die Klappbrücke zu erreichen
+	{ 2010, 150, 370 }, { 2350, 0, 430 }, { 2200, 420, 300 }, { 2130, -260, 290 },
 }
 
 -- Hier bleibt es eben: x, z, Radius. Drumherum steigt das Gelände langsam an.
 local EBEN = {
 	{ 0, 0, 345 }, { -820, -620, 180 }, { 250, -900, 170 }, { 900, -560, 200 }, { 820, 60, 165 }, { 640, 620, 155 }, { -650, 560, 165 },
+	{ 1980, 220, 190 },
 }
 local UEBERGANG = 240
+-- Der große Berg der Winterinsel: oben eine flache Kuppe, rundherum fast gleichmäßig steil
+local BERG = { x = 2350, z = 0, fuss = 300, kuppe = 45, hoch = 100 }
+-- Klappbrücke: Mitte, Höhe der Fahrbahn, Länge eines Flügels, halbe Breite
+local BRUECKE = { x = 1484, z = 150, y = 9, fluegel = 34, halb = 11, west = 1318, ost = 1652 }
 -- Gebiete werden erst flach gebaut und dann verschoben; nur wer direkt an seinem Platz baut, braucht die Höhe
 local mitGelaende = false
 
@@ -46,6 +53,7 @@ local KREUZUNGEN = {
 	{ -630, -130 }, { -775, -205 }, { -638, -298 }, { -745, -378 },
 	{ -40, -450 }, { -480, -480 }, { 480, -400 }, { 450, -40 }, { 60, 430 }, { -450, 50 }, { 380, 470 }, { -420, 500 }, { -700, -30 },
 	{ 0, 700 }, { 420, 780 }, { -480, 810 }, { 650, -820 }, { -560, -860 }, { 1010, -230 }, { -80, -1080 }, { -1120, 0 }, { -1000, 480 },
+	{ 1070, 60 }, { 1760, 150 }, { 2400, 370 },
 }
 
 -- Höhe der Hügel ohne Kreuzungen (nie unter 0) und wie hoch es an dieser Stelle höchstens sein darf
@@ -62,7 +70,9 @@ local function huegelhoehe(x: number, z: number): (number, number)
 		anteil *= sanft((math.sqrt((x - e[1]) ^ 2 + (z - e[2]) ^ 2) - e[3]) / UEBERGANG)
 	end
 	local welle = 0.5 + 0.25 * (math.sin(x * 0.0095 + z * 0.0035 + 1.3) + math.sin(z * 0.0105 - x * 0.004 + 0.4))
-	return anteil * 31 * welle, anteil * 31
+	-- Die Winterinsel hat neben dem Berg nur sanfte Wellen
+	local staerke = if x > 1500 then 12 else 31
+	return anteil * staerke * welle, anteil * staerke
 end
 
 -- Eine Kreuzung liegt nur so hoch, wie es rundherum überall erlaubt ist, sonst wäre sie schief
@@ -88,7 +98,8 @@ local function wunschhoehe(x: number, z: number): number
 		end
 	end
 	-- Nie über die Grenze: So bleiben Strand und Gebiete frei
-	return math.min(h, grenze)
+	local t = math.clamp((BERG.fuss - math.sqrt((x - BERG.x) ^ 2 + (z - BERG.z) ^ 2)) / (BERG.fuss - BERG.kuppe), 0, 1)
+	return math.min(h, grenze) + BERG.hoch * (0.8 * t + 0.2 * sanft(t))
 end
 
 -- Der Boden besteht aus Dreiecken auf einem Gitter. Alles richtet sich nach genau diesen
@@ -216,13 +227,16 @@ local function baum(x: number, z: number, groesse: number?, art: string?)
 	if art == "tanne" then
 		saeule("Stamm", 5 * g, 1.5 * g, Vector3.new(x, y + 2.5 * g, z), rgb(92, 66, 46), M.Wood)
 		-- Viele dünne Lagen, abwechselnd breiter und schmaler: ergibt Zweige statt Stufen
-		for i = 0, 11 do
-			local breite = (10.2 - i * 0.84) * (if i % 2 == 0 then 1 else 0.8) * g
-			local k = saeule(if i == 0 and aufKarte then "Krone" else "Laub", 1.15 * g, breite, Vector3.zero, TANNE[(wurf + i * 2) % 3 + 1], M.LeafyGrass)
+		for i = 0, 8 do
+			local breite = (10.2 - i * 1.12) * (if i % 2 == 0 then 1 else 0.84) * g
+			local k = saeule(if i == 0 and aufKarte then "Krone" else "Laub", 1.55 * g, breite, Vector3.zero, TANNE[(wurf + i * 2) % 3 + 1], M.LeafyGrass)
 			-- Jede Lage leicht schief
-			k.CFrame = CFrame.new(x, y + (3.6 + i * 1.12) * g, z) * CFrame.Angles(math.sin(i * 2 + wurf) * 0.09, 0, math.cos(i * 3 + wurf) * 0.09) * AUFRECHT
+			k.CFrame = CFrame.new(x, y + (3.8 + i * 1.49) * g, z) * CFrame.Angles(math.sin(i * 2 + wurf) * 0.09, 0, math.cos(i * 3 + wurf) * 0.09) * AUFRECHT
 			k.CanCollide = false
 			k.CastShadow = i % 3 == 0
+			if i % 2 == 1 then
+				k:SetAttribute("Schnee", true)
+			end
 		end
 		return
 	end
@@ -275,6 +289,40 @@ local function bank(cf: CFrame)
 	teil("Bank", Vector3.new(7, 1.8, 0.4), cf * CFrame.new(0, 3, 1), HOLZ, M.Wood)
 	for _, s in { -2.8, 2.8 } do
 		teil("Bank", Vector3.new(0.5, 1.5, 1.8), cf * CFrame.new(s, 0.75, 0), rgb(60, 65, 75))
+	end
+end
+
+local function schneemann(x: number, z: number, nr: number)
+	local y = hoehe(x, z)
+	local cf = CFrame.new(x, y, z) * CFrame.Angles(0, nr, 0)
+	local SCHNEE = rgb(250, 252, 255)
+	for _, k in { { 4.2, 1.7 }, { 3, 4.5 }, { 2.1, 6.6 } } do
+		kugel("Schneemann", k[1], (cf * CFrame.new(0, k[2], 0)).Position, SCHNEE, M.Snow)
+	end
+	teil("Schneemann", Vector3.new(0.35, 0.35, 1.5), cf * CFrame.new(0, 6.6, -1.5), rgb(240, 130, 40))
+	for _, s in { -1, 1 } do
+		kugel("Schneemann", 0.3, (cf * CFrame.new(s * 0.45, 7, -0.95)).Position, rgb(25, 25, 30))
+		teil("Schneemann", Vector3.new(2.6, 0.25, 0.25), cf * CFrame.new(s * 2.3, 5, 0) * CFrame.Angles(0, 0, s * 0.45), STAMM, M.Wood)
+	end
+	saeule("Schneemann", 0.2, 2.6, (cf * CFrame.new(0, 7.6, 0)).Position, rgb(35, 35, 40))
+	saeule("Schneemann", 1.5, 1.7, (cf * CFrame.new(0, 8.4, 0)).Position, rgb(35, 35, 40))
+	table.insert(belegt, { x = x, z = z, r = 3, gruppe = ordner.Name })
+end
+
+-- Großer Weihnachtsbaum mit bunten Kugeln und Stern
+local function christbaum(x: number, z: number)
+	baum(x, z, 2, "tanne")
+	local y = hoehe(x, z)
+	for i = 0, 26 do
+		local h = i / 26
+		local w = i * 2.4
+		local r = (10.4 - h * 8.4)
+		local k = kugel("Christbaumkugel", 1.3, Vector3.new(x + math.cos(w) * r, y + 7.5 + h * 22, z + math.sin(w) * r), ({ rgb(230, 50, 50), rgb(255, 205, 70), rgb(70, 140, 240), rgb(230, 80, 180) })[i % 4 + 1], M.Neon)
+		k.CanCollide = false
+	end
+	for i = 0, 1 do
+		local stern = teil("Stern", Vector3.new(3, 3, 0.6), CFrame.new(x, y + 34.5, z) * CFrame.Angles(0, 0, i * math.pi / 4), rgb(255, 215, 80), M.Neon)
+		stern.CanCollide = false
 	end
 end
 
@@ -1032,6 +1080,7 @@ function Welt.baue(): Folder
 			-- Die Brücke verläuft von (-1105, 657) nach (-1322, 719)
 			local laengs = math.clamp(((x + 1105) * -217 + (z - 657) * 62) / (217 ^ 2 + 62 ^ 2), 0, 1)
 			local innen = math.sqrt((x + 1105 + 217 * laengs) ^ 2 + (z - 657 - 62 * laengs) ^ 2) < 25
+			innen = innen or (math.abs(z - BRUECKE.z) < 25 and x > BRUECKE.west and x < BRUECKE.ost)
 			for j, a in LAND do
 				innen = innen or (j ~= i and math.sqrt((x - a[1]) ^ 2 + (z - a[2]) ^ 2) < a[3] + 84)
 			end
@@ -1043,6 +1092,22 @@ function Welt.baue(): Folder
 			end
 		end
 	end
+
+	-- An der Klappbrücke führen Wände von Grenze zu Grenze. Unter der Fahrbahn ist in der Mitte
+	-- zu: Wer ins Wasser fällt, kommt an sein Ufer zurück, aber nicht schwimmend hinüber.
+	local function grenze(groesse: Vector3, ort: Vector3)
+		local wand = teil("Grenze", groesse, CFrame.new(ort), WEISS)
+		wand.Transparency = 1
+		wand.CanQuery = false
+		wand.CastShadow = false
+	end
+	for _, s in { -1, 1 } do
+		grenze(Vector3.new(130, 300, 4), Vector3.new(1485, 90, BRUECKE.z + s * 26))
+		for _, x in { 1430, 1540 } do
+			grenze(Vector3.new(4, 300, 36), Vector3.new(x, 90, BRUECKE.z + s * 42))
+		end
+	end
+	grenze(Vector3.new(4, 66, 54), Vector3.new(BRUECKE.x, BRUECKE.y - 2.5 - 33, BRUECKE.z))
 
 	gruppe("Strassen")
 	-- Alles liegt fast auf einer Höhe (Straße 0,05 / Gehweg 0,08 / Grundstück 0,1) und keine
@@ -1118,7 +1183,7 @@ function Welt.baue(): Folder
 			dreieckflaeche("Huegel", a, b, c, GRAS:Lerp(rgb(140, 170, 92), (a.Y + b.Y + c.Y) / 135), M.LeafyGrass, 6)
 		end
 	end
-	for i = -25, 25 do
+	for i = -25, 47 do
 		for k = -25, 25 do
 			local function e(di: number, dk: number): Vector3
 				return Vector3.new((i + di) * FELD, ecke(i + di, k + dk), (k + dk) * FELD)
@@ -1154,6 +1219,21 @@ function Welt.baue(): Folder
 		{ -700, -30 }, { -640, -115 }, { -655, -148 }, { -745, -172 }, { -772, -203 }, { -745, -234 }, { -668, -265 }, { -641, -297 }, { -668, -328 },
 		{ -718, -346 }, { -743, -376 }, { -715, -406 }, { -600, -425 }, { -480, -480 },
 	}, 23)
+	-- Zur Klappbrücke und auf der Winterinsel. 18 breite Straßen sind Sackgassen ohne Bot-Autos.
+	strasse("Brueckenweg", { { 1070, 60 }, { 1190, 125 }, { 1270, 150 }, { BRUECKE.west, BRUECKE.z } }, 18)
+	strasse("Inselzufahrt", { { BRUECKE.ost, BRUECKE.z }, { 1700, 150 }, { 1760, 150 } }, 18)
+	strasse("Winterring", {
+		{ 1760, 150 }, { 1800, -60 }, { 1960, -240 }, { 2130, -330 }, { 2350, -350 }, { 2590, -250 }, { 2698, 0 }, { 2590, 250 }, { 2400, 370 },
+		{ 2280, 560 }, { 2080, 560 }, { 1900, 420 },
+	}, 24, true)
+	-- Einmal um den Berg herum bis auf den Gipfel, überall gleich steil
+	local spirale = { { 2400, 370 } }
+	for i = 1, 13 do
+		local w = i / 13 * 5.2
+		local r = 373 * math.exp(-w * math.log(373 / 38) / 5.2)
+		table.insert(spirale, { BERG.x + r * math.cos(w + 1.436), BERG.z + r * math.sin(w + 1.436) })
+	end
+	strasse("Bergstrasse", spirale, 18)
 	legeStrassen()
 	for _, s in abschnitte do
 		local m = (s.a + s.b) / 2
@@ -1165,8 +1245,8 @@ function Welt.baue(): Folder
 			l.CastShadow = false
 		end
 	end
-	for _, w in { "Mitte", "Nord", "Ost", "Sued", "West", "Nordost", "Suedost", "Suedwest", "Nordwest", "Strandweg" } do
-		for t = 0.12, 0.95, if w == "Mitte" then 0.05 else 0.2 do
+	for _, w in { "Mitte", "Nord", "Ost", "Sued", "West", "Nordost", "Suedost", "Suedwest", "Nordwest", "Strandweg", "Winterring", "Brueckenweg" } do
+		for t = 0.12, 0.95, if w == "Mitte" or w == "Winterring" then 0.05 else 0.2 do
 			local o = amWeg(w, t, 15).Position
 			if strassenAbstand(o.X, o.Z) > 11 then
 				lampe(o.X, o.Z, o.Y)
@@ -1209,6 +1289,7 @@ function Welt.baue(): Folder
 	for _, p in { { -130, -30 }, { -110, -48 }, { -32, -34 }, { -52, -50 }, { -30, -130 }, { -50, -100 }, { -132, -100 }, { -100, -132 } } do
 		baum(p[1], p[2], 1 + (p[1] % 3) * 0.12)
 	end
+	christbaum(-104, -100)
 	-- Trampoline
 	for i, f in { rgb(255, 90, 120), rgb(80, 180, 255), rgb(255, 200, 60) } do
 		local x = -134 + i * 14
@@ -1414,7 +1495,7 @@ function Welt.baue(): Folder
 	for _, s in { -4.4, 4.4 } do
 		saeule("Pfosten", 4, 0.4, Vector3.new(-14 + s, 6, 576), WEISS)
 	end
-	bewohner("Eismann Enzo", CFrame.new(-4, 0, 574) * CFrame.Angles(0, math.pi, 0), 2, 7, "propeller", "job:eis", "Eis verkaufen")
+	bewohner("Kakao-Enzo", CFrame.new(-4, 0, 574) * CFrame.Angles(0, math.pi, 0), 2, 7, "propeller", "job:eis", "Kakao verkaufen")
 	for i, x in { -330, -240, -160, -110, 30, 110, 170, 250, 340 } do
 		-- Die Küste ist ein Kreis mit Radius 1000: nach außen wandert sie nach Norden
 		local z = 618 - (1000 - math.sqrt(1000 ^ 2 - x ^ 2))
@@ -1744,7 +1825,7 @@ function Welt.baue(): Folder
 	end
 
 	local nummer = 0
-	local function siedle(cf: CFrame)
+	local function siedle(cf: CFrame, ohneKunde: boolean?)
 		nummer += 1
 		local n = nummer
 		local b, t = 22 + n * 5 % 7, 20 + n * 3 % 4
@@ -1760,8 +1841,14 @@ function Welt.baue(): Folder
 		end
 		haus(x, z, drehung, {
 			b = b, t = t, h = if n % 3 == 0 then 21 else 12, wand = bunt[farbe], dach = dach[n * 2 % 5 + 1],
-			stoff = if farbe == 2 then M.Brick elseif n % 7 == 0 then M.WoodPlanks else M.Plaster, garten = true, kunde = true,
+			stoff = if farbe == 2 then M.Brick elseif n % 7 == 0 then M.WoodPlanks else M.Plaster, garten = true, kunde = not ohneKunde,
 		})
+		if n % 5 == 3 then
+			local o = cf * Vector3.new(b / 2 + 5, 0, -6)
+			if frei(o.X, o.Z, 2.5) and strassenAbstand(o.X, o.Z) > 21 then
+				schneemann(o.X, o.Z, n)
+			end
+		end
 	end
 	for _, w in { { "Mitte", 64 }, { "Nord", 84 }, { "Ost", 84 }, { "Sued", 56 }, { "West", 84 }, { "Nordost", 90 }, { "Suedost", 72 }, { "Suedwest", 72 }, { "Nordwest", 90 }, { "Ring", 170 }, { "Huegelweg", 110 } } :: { any } do
 		local kurve = wege[w[1]]
@@ -1817,6 +1904,193 @@ function Welt.baue(): Folder
 	end
 	aufKarte = true
 
+	---------------------------------------------------------------- Winterinsel
+	gruppe("Winterinsel")
+	-- Weihnachtsmarkt
+	local markt = Vector3.new(2010, hoehe(2010, 320), 320)
+	table.insert(belegt, { x = 2010, z = 320, r = 62, gruppe = "" })
+	table.insert(belegt, { x = 1960, z = 60, r = 74, gruppe = "" })
+	saeule("Platz", 0.3, 104, markt, rgb(190, 180, 170), M.Cobblestone)
+	christbaum(2010, 320)
+	for i = 0, 7 do
+		local cf = CFrame.new(markt) * CFrame.Angles(0, i * math.pi / 4, 0) * CFrame.new(0, 0, 39) -- Theke zeigt zum Baum
+		local f = ({ rgb(195, 45, 50), rgb(45, 125, 75) })[i % 2 + 1]
+		teil("Bude", Vector3.new(13, 3.4, 1), cf * CFrame.new(0, 1.8, -3.5), HOLZ, M.WoodPlanks)
+		teil("Bude", Vector3.new(13, 9, 1), cf * CFrame.new(0, 4.6, 3.5), HOLZ, M.WoodPlanks)
+		for _, s in { -1, 1 } do
+			teil("Bude", Vector3.new(1, 9, 7), cf * CFrame.new(s * 6, 4.6, 0), HOLZ, M.WoodPlanks)
+			teil("Dach", Vector3.new(15, 0.6, 6.4), cf * CFrame.new(0, 10.4, s * 2.6) * CFrame.Angles(s * 0.45, 0, 0), f, M.WoodPlanks)
+		end
+		teil("Lichterkette", Vector3.new(14, 0.4, 0.4), cf * CFrame.new(0, 8.8, -5.2), rgb(255, 215, 120), M.Neon)
+		schild(({ "LEBKUCHEN", "KAKAO", "MANDELN", "MÜTZEN", "WAFFELN", "KERZEN", "SPIELZEUG", "PUNSCH" })[i + 1], Vector3.new(11, 1.8, 0.4), cf * CFrame.new(0, 7.6, -3.9), f)
+		bewohner("Marktfrau", cf * CFrame.new(0, 0.2, 0), i + 1, i % 5 + 1, ({ "party", "kappe", "", "wikinger" })[i % 4 + 1])
+	end
+	for i, p in { { 1975, 290 }, { 2046, 352 }, { 1985, 366 }, { 1892, 90 }, { 2022, 20 } } do
+		schneemann(p[1], p[2], i)
+	end
+	for i = 0, 3 do
+		local w = i * math.pi / 2 + 0.4
+		lampe(2010 + math.cos(w) * 26, 320 + math.sin(w) * 26)
+	end
+	-- Zugefrorener See
+	local see = hoehe(1960, 60)
+	for i, l in { { 1950, 55, 104 }, { 1984, 78, 84 }, { 1968, 30, 70 } } do
+		saeule("Ufer", 0.5, l[3] + 10, Vector3.new(l[1], see + 0.04 - i * 0.01, l[2]), rgb(225, 205, 150), M.Sand)
+		saeule("See", 0.4, l[3], Vector3.new(l[1], see + 0.2 + i * 0.01, l[2]), rgb(70, 160, 220), M.Glass)
+	end
+	bank(CFrame.new(1898, hoehe(1898, 40), 40) * CFrame.Angles(0, -math.pi / 2, 0))
+
+	-- Gipfel mit Hütte, Fahne und Start der Rodelbahn
+	local gipfel = CFrame.new(BERG.x, hoehe(BERG.x, BERG.z), BERG.z)
+	haus(BERG.x - 14, BERG.z - 12, 180, { b = 24, t = 20, h = 12, wand = rgb(150, 105, 70), dach = rgb(150, 60, 50), stoff = M.WoodPlanks, titel = "GIPFELHÜTTE" })
+	saeule("Fahnenmast", 26, 0.8, (gipfel * CFrame.new(-4, 13, 18)).Position, WEISS)
+	teil("Fahne", Vector3.new(8, 5, 0.2), gipfel * CFrame.new(0.2, 23, 18), rgb(225, 50, 60), M.Fabric)
+	bank(gipfel * CFrame.new(-22, 0, 20) * CFrame.Angles(0, 0.8, 0))
+	local bahn = gipfel * CFrame.Angles(0, -math.rad(55) - math.pi / 2, 0) -- -Z zeigt bergab
+	local oben, unten = Vector3.new(0, 7, -34), Vector3.new(0, 2.6 - BERG.hoch, -300)
+	local lang = (unten - oben).Magnitude
+	local steil = math.atan2(oben.Y - unten.Y, 266)
+	local rinne = bahn * CFrame.new((oben + unten) / 2) * CFrame.Angles(-steil, 0, 0)
+	local eis = teil("Rodelbahn", Vector3.new(12, 1, lang), rinne * CFrame.new(0, -0.5, 0), rgb(175, 220, 245), M.Ice)
+	eis.CustomPhysicalProperties = PhysicalProperties.new(1, 0, 0, 100, 1)
+	for _, s in { -6.5, 6.5 } do
+		teil("Bande", Vector3.new(1, 3.4, lang), rinne * CFrame.new(s, 0.7, 0), rgb(215, 60, 60), M.WoodPlanks)
+	end
+	for i = 1, 5 do
+		teil("Stufe", Vector3.new(12, i * 1.4, 2.4), bahn * CFrame.new(0, i * 0.7, -34 + 4.4 + (5 - i) * 2.4 + 1.2), HOLZ, M.WoodPlanks)
+	end
+	teil("Podest", Vector3.new(14, 7, 4.8), bahn * CFrame.new(0, 3.5, -32), HOLZ, M.WoodPlanks)
+	schild("RODELBAHN\nMit R rutschst du!", Vector3.new(14, 5, 0.6), bahn * CFrame.new(16, 9, -22) * CFrame.Angles(0, math.pi, 0), rgb(40, 110, 190))
+	saeule("Pfosten", 8, 0.8, (bahn * CFrame.new(16, 4, -22.6)).Position, STAMM, M.Wood)
+	-- Die Bahn bleibt frei von Bäumen
+	for i = 1, 9 do
+		local o = bahn * Vector3.new(0, 0, -34 - i * 29)
+		table.insert(belegt, { x = o.X, z = o.Z, r = 14, gruppe = "" })
+	end
+	table.insert(belegt, { x = BERG.x, z = BERG.z, r = 48, gruppe = "" })
+
+	for i = 1, 24 do
+		siedle(amWeg("Winterring", (i - 0.5 + zufall() * 0.2) / 24, 38 + zufall() * 6), true)
+		siedle(amWeg("Winterring", (i - 0.2 + zufall() * 0.2) / 24, -38 - zufall() * 6), true)
+	end
+	aufKarte = false
+	for _ = 1, 34 do
+		local mx, mz = 2210 + (zufall() - 0.5) * 1100, 80 + (zufall() - 0.5) * 1200
+		for _ = 1, 4 do
+			local x, z = mx + (zufall() - 0.5) * 62, mz + (zufall() - 0.5) * 62
+			local g = 0.9 + zufall() * 0.6
+			if anLand(x, z, 14) and strassenAbstand(x, z) > 24 and frei(x, z, 7) then
+				baum(x, z, g, "tanne")
+			end
+		end
+	end
+	aufKarte = true
+
+	---------------------------------------------------------------- Klappbrücke
+	-- Bewegt wird sie auf jedem Gerät (Klappbruecke im Client) nach dem Zustand, den der Server vorgibt.
+	-- "Zu" merkt sich die Lage in geschlossener Stellung.
+	gruppe("Klappbruecke")
+	local STEIN, STAHL = rgb(150, 150, 155), rgb(170, 45, 45)
+	local by, bz, hb = BRUECKE.y, BRUECKE.z, BRUECKE.halb
+	local angelW, angelO = BRUECKE.x - BRUECKE.fluegel, BRUECKE.x + BRUECKE.fluegel
+	local function beweglich(p: BasePart, art: string, seite: number, angel: Vector3?)
+		p:SetAttribute("Beweglich", art)
+		p:SetAttribute("Seite", seite)
+		p:SetAttribute("Zu", p.CFrame)
+		if angel then
+			p:SetAttribute("Angel", angel)
+		end
+	end
+	local function decke(x1: number, y1: number, x2: number, y2: number)
+		viereck("Fahrbahn", Vector3.new(x1, y1, bz - hb), Vector3.new(x1, y1, bz + hb), Vector3.new(x2, y2, bz + hb), Vector3.new(x2, y2, bz - hb), ASPHALT, M.Asphalt, 2)
+		local a, b = Vector3.new(x1, y1, bz), Vector3.new(x2, y2, bz)
+		local lage = fahrbahnLage(a, b)
+		local l = (b - a).Magnitude
+		if l > 20 then
+			teil("Bruecke", Vector3.new(hb * 2 + 1.6, 1.6, l), lage * CFrame.new(0, -1.4, 0), STEIN, M.Concrete)
+			for _, s in { -1, 1 } do
+				teil("Gelaender", Vector3.new(0.6, 0.5, l), lage * CFrame.new(s * (hb + 0.4), 3.6, 0), STAHL, M.Metal)
+				teil("Gelaender", Vector3.new(0.4, 0.4, l), lage * CFrame.new(s * (hb + 0.4), 2, 0), STAHL, M.Metal)
+				for k = 0, math.floor(l / 12) do
+					teil("Gelaender", Vector3.new(0.7, 4.6, 0.7), CFrame.new((lage * CFrame.new(s * (hb + 0.4), 1.4, -l / 2 + 1 + k * (l - 2) / math.floor(l / 12))).Position), STAHL, M.Metal)
+				end
+			end
+		end
+	end
+	local UNTEN = 0.07
+	decke(BRUECKE.west - 10, UNTEN, BRUECKE.west, UNTEN)
+	decke(BRUECKE.west, UNTEN, BRUECKE.west + 110, by)
+	decke(BRUECKE.west + 110, by, angelW, by)
+	decke(angelO, by, BRUECKE.ost - 110, by)
+	decke(BRUECKE.ost - 110, by, BRUECKE.ost, UNTEN)
+	decke(BRUECKE.ost, UNTEN, BRUECKE.ost + 10, UNTEN)
+	for _, seite in { -1, 1 } do
+		local angelX = if seite < 0 then angelW else angelO
+		local angel = Vector3.new(angelX, by - 1, bz)
+		-- Flügel: reicht von der Angel bis zur Mitte
+		local l = BRUECKE.fluegel
+		local mitte = CFrame.new(angelX - seite * l / 2, by, bz)
+		local function f(name: string, gr: Vector3, x: number, y: number, z: number, farbe: Color3, material: Enum.Material)
+			beweglich(teil(name, gr, mitte * CFrame.new(x, y, z), farbe, material), "Fluegel", seite, angel)
+		end
+		f("Fluegel", Vector3.new(l, 2, hb * 2), 0, -1, 0, ASPHALT, M.Asphalt)
+		f("Fluegel", Vector3.new(l - 0.4, 1.4, hb * 2 + 1.6), 0, -1.6, 0, STAHL, M.Metal)
+		f("Fluegel", Vector3.new(1.4, 0.06, hb * 2), -seite * (l / 2 - 0.8), 0.01, 0, rgb(245, 200, 60), M.SmoothPlastic)
+		for _, s in { -1, 1 } do
+			f("Gelaender", Vector3.new(l - 0.4, 0.5, 0.6), 0, 3.6, s * (hb + 0.4), STAHL, M.Metal)
+			f("Gelaender", Vector3.new(l - 0.4, 0.4, 0.4), 0, 2, s * (hb + 0.4), STAHL, M.Metal)
+			for k = -1, 1 do
+				f("Gelaender", Vector3.new(0.7, 4.6, 0.7), k * (l / 2 - 1.4), 1.4, s * (hb + 0.4), STAHL, M.Metal)
+			end
+			-- Türme und Pfeiler
+			local tx = angelX + seite * 4
+			teil("Brueckenturm", Vector3.new(7, 46, 6), CFrame.new(tx, 1, bz + s * (hb + 4.6)), STEIN, M.Brick)
+			teil("Turmdach", Vector3.new(8.4, 1.4, 7.4), CFrame.new(tx, 24.6, bz + s * (hb + 4.6)), rgb(120, 60, 55), M.Slate)
+			kugel("Lampe", 2.4, Vector3.new(tx, 26.4, bz + s * (hb + 4.6)), rgb(255, 240, 190)):AddTag("Lampe")
+			local ampel = kugel("Ampel", 1.8, Vector3.new(tx + seite * 3.6, 16, bz + s * (hb + 3)), rgb(70, 220, 100), M.Neon)
+			beweglich(ampel, "Ampel", seite)
+			-- Schranke: ein Arm je Fahrbahnhälfte
+			local sx = angelX + seite * 10
+			local drehpunkt = Vector3.new(sx, by + 3.4, bz + s * (hb - 0.4))
+			teil("Schrankenpfosten", Vector3.new(1.4, 4.2, 1.4), CFrame.new(sx, by + 2.1, bz + s * (hb - 0.2)), WEISS, M.Metal)
+			for k = 0, 3 do
+				local arm = teil("Schranke", Vector3.new(0.5, 0.8, 2.6), CFrame.new(sx, by + 3.4, bz + s * (hb - 1.8 - k * 2.6)), if k % 2 == 0 then rgb(220, 45, 45) else WEISS)
+				arm.CanCollide = false
+				beweglich(arm, "Schranke", s, drehpunkt)
+			end
+		end
+		teil("Pfeiler", Vector3.new(16, 34, hb * 2 + 6), CFrame.new(angelX + seite * 8, by - 2.4 - 17, bz), STEIN, M.Concrete)
+		teil("Pfeiler", Vector3.new(6, 34, hb * 2), CFrame.new(if seite < 0 then BRUECKE.west + 80 else BRUECKE.ost - 80, -13.4, bz), STEIN, M.Concrete)
+		local sperre = teil("Sperre", Vector3.new(1, 40, hb * 2 + 2), CFrame.new(angelX + seite * 9, by + 20, bz), WEISS)
+		sperre.Transparency = 1
+		sperre.CanCollide = false
+		sperre.CanQuery = false
+		sperre.CastShadow = false
+		-- Schaltkasten vor der Schranke
+		local kasten = teil("Schaltkasten", Vector3.new(2, 4, 2), CFrame.new(angelX + seite * 18, by + 2, bz + hb - 1.4), rgb(60, 110, 180), M.Metal)
+		knopf(kasten, if seite < 0 then "bruecke:west" else "bruecke:ost", "Klappbrücke", "Hochklappen")
+	end
+	-- Das Schiff, für das die Brücke aufgeht. Es wartet südlich und fährt abwechselnd hin und her.
+	local hafen = CFrame.new(BRUECKE.x, -4, bz)
+	local function sch(name: string, gr: Vector3, x: number, y: number, z: number, farbe: Color3, material: Enum.Material?, klasse: string?)
+		beweglich(teil(name, gr, hafen * CFrame.new(x, y, z), farbe, material, klasse), "Schiff", 0)
+	end
+	sch("Schiff", Vector3.new(16, 7, 34), 0, 2, 3, rgb(40, 70, 120), M.Metal)
+	sch("Schiff", Vector3.new(16.4, 1, 34.4), 0, 5.8, 3, WEISS, M.Metal)
+	sch("Schiff", Vector3.new(10, 7, 10), 0, 9, -19, rgb(40, 70, 120), M.Metal)
+	sch("Schiff", Vector3.new(12, 6, 12), 0, 9, 11, WEISS, M.Metal)
+	sch("Schiff", Vector3.new(12.2, 2, 8), 0, 10, 9, rgb(120, 180, 215), M.Glass)
+	sch("Schiff", Vector3.new(4, 9, 4), 0, 16, 13, rgb(215, 60, 50), M.Metal)
+	sch("Schiff", Vector3.new(1, 26, 1), 0, 19, -8, STAMM, M.Wood)
+	sch("Schiff", Vector3.new(0.3, 5, 7), 0, 29, -4, rgb(225, 50, 60), M.Fabric)
+	for i, f in { rgb(210, 70, 60), rgb(80, 150, 90), rgb(235, 190, 70) } do
+		sch("Schiff", Vector3.new(5, 4, 5), (i - 2) * 5.2, 8.3, -2, f, M.Metal)
+	end
+	ordner:SetAttribute("Mitte", Vector3.new(BRUECKE.x, by, bz))
+	ordner:SetAttribute("Zustand", "zu")
+	schild("WINTERINSEL ➜", Vector3.new(18, 5, 0.6), CFrame.new(1250, 9, 126) * CFrame.Angles(0, math.rad(90), 0), rgb(40, 110, 190))
+	saeule("Pfosten", 9, 0.8, Vector3.new(1250.7, 4.5, 126), STAMM, M.Wood)
+
 	mitGelaende = false
 	-- Stadt und Vorstadt wurden für 0,4 höhere Grundstücke geplant: als Ganzes auf Straßenhöhe absenken
 	for _, name in { "Park", "Geschaefte", "Wohnviertel", "Sportplatz", "Muellhof", "Vorstadt", "Taxistand" } do
@@ -1858,6 +2132,58 @@ function Welt.baue(): Folder
 	ente(-262, 0, -98) -- hinter dem Feuerwehrturm
 	ente(1347, -1.5, 150) -- Oststrand
 	ente(-90, 0, 235) -- hinter dem Busbahnhof
+
+	---------------------------------------------------------------- Winter: Schnee über alles
+	local SCHNEE = rgb(238, 243, 250)
+	local HELL: { [string]: number } = { Strand = 0.8, Ufer = 0.7, Fels = 0.5, Gehweg = 0.45, Fussweg = 0.45, Strasse = 0.1, Fahrbahn = 0.1, Acker = 0.6, Beet = 0.5, Weg = 0.4, Platz = 0.3, Vorplatz = 0.4, Zelt = 0.35, Stapel = 0.3, Turmdach = 0.75, Silodach = 0.7, First = 0.75, Hof = 0.4, Pfad = 0.4 }
+	local KLEIN: { [string]: boolean } = {}
+	for _, name in { "Fenster", "Fensterrahmen", "Fensterbank", "Sprosse", "Knauf", "Tuer", "Tuerrahmen", "Briefkasten", "Hecke", "Pfad", "Stufe", "Regenrinne", "First", "Gesims", "Sockel", "Fundament", "Schornsteinkopf", "Christbaumkugel", "Schneemann" } do
+		KLEIN[name] = true
+	end
+	local EIS: { [string]: boolean } = { See = true, Pool = true, Wasser = true }
+	for _, d in stadt:GetDescendants() do
+		if not d:IsA("BasePart") then
+			continue
+		end
+		local p = d :: any
+		if KLEIN[p.Name] then
+			p.CastShadow = false -- spart viel Rechenzeit und fällt nicht auf
+		end
+		if p.Name == "Laub" or p.Name == "Krone" then
+			-- Tannen (Zylinder) tragen auf jeder zweiten Lage Schnee, Laubbäume sind bereift
+			if p.Shape == Enum.PartType.Ball then
+				p.Color = p.Color:Lerp(SCHNEE, 0.8)
+				p.Material = M.Snow
+			elseif p:GetAttribute("Schnee") then
+				p:SetAttribute("Schnee", nil)
+				p.Color = SCHNEE
+				p.Material = M.Snow
+			end
+		elseif p.Name == "Rasen" then
+			p.Color = rgb(200, 224, 238)
+			p.Material = M.Snow
+		elseif p.Name == "Linie" and p.Parent.Name == "Sportplatz" then
+			p.Color = rgb(215, 70, 70)
+		elseif p.Material == M.LeafyGrass or p.Material == M.Grass then
+			p.Color = p.Color:Lerp(SCHNEE, if p.Name == "Hecke" then 0.6 else 0.93)
+			p.Material = M.Snow
+		elseif EIS[p.Name] then
+			p.Color = rgb(188, 224, 242)
+			p.Material = M.Ice
+		elseif p.Name == "Dach" then
+			p.Color = p.Color:Lerp(SCHNEE, 0.72)
+			p.Material = M.Snow
+		elseif p.Name == "Regenrinne" and p.Size.X < 33 then
+			-- Lichterketten an den Häusern
+			p.Name = "Lichterkette"
+			p.Color = ({ rgb(255, 210, 110), rgb(255, 90, 80), rgb(110, 220, 130), rgb(110, 180, 255) })[math.floor(math.abs(p.CFrame.X)) % 4 + 1]
+			p.Material = M.Neon
+		elseif HELL[p.Name] then
+			p.Color = p.Color:Lerp(SCHNEE, HELL[p.Name])
+		end
+	end
+	spritz.Material = M.Ice
+	funken:Destroy()
 
 	gruppe("Verkehrsnetz")
 	for _, n in netzText do

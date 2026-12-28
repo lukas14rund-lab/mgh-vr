@@ -11,7 +11,8 @@ local Config = require(ReplicatedStorage:WaitForChild("Gemeinsam"):WaitForChild(
 
 local Karte = {}
 
-local HALB = 1580 -- halbe Kantenlänge des gezeigten Gebiets in Studs
+local HALB = 2230 -- halbe Kantenlänge des gezeigten Gebiets in Studs
+local MITTE_X = 620 -- beide Inseln sollen ins Bild passen
 local AUSSCHNITT = 280 -- so viele Studs zeigt die kleine Karte
 local MEER, TINTE, PAPIER = Color3.fromRGB(80, 170, 225), Color3.fromRGB(38, 42, 66), Color3.fromRGB(255, 250, 238)
 
@@ -20,7 +21,7 @@ local ZEIGEN: { [string]: boolean } = {}
 for _, name in {
 	"Ufer", "Strand", "Wiese", "Strasse", "Gehweg", "Grundstueck", "Weg", "Platz", "Becken", "Wasser", "Trampolin",
 	"Rutsche", "Podest", "Vorplatz", "Dach", "Rasen", "Hof", "Container", "Acker", "Krone", "Obstkiste", "Heuballen",
-	"See", "Wagen", "Rumpf", "Fluegel", "Gondel", "Zelt", "Beet", "Glashaus", "Silo", "Silodach", "Steg", "Bruecke", "Poolrand", "Pool", "Fels", "Schirm", "Rampe",
+	"See", "Wagen", "Rumpf", "Fluegel", "Gondel", "Zelt", "Beet", "Glashaus", "Silo", "Silodach", "Steg", "Bruecke", "Poolrand", "Pool", "Fels", "Schirm", "Rampe", "Fluegel", "Rodelbahn", "Bude",
 } do
 	ZEIGEN[name] = true
 end
@@ -35,7 +36,8 @@ local ORTE: { [string]: { bild: string, name: string, hoch: boolean? } } = {
 	["job:taxi"] = { bild = "🚕", name = "Taxi", hoch = true },
 	["job:rennen"] = { bild = "🏁", name = "Rennen", hoch = true },
 	["job:rallye"] = { bild = "🏎️", name = "Rallye", hoch = true },
-	["job:eis"] = { bild = "🍦", name = "Eis", hoch = true },
+	["bruecke:west"] = { bild = "🌉", name = "Klappbrücke", hoch = true },
+	["job:eis"] = { bild = "☕", name = "Kakao", hoch = true },
 	["job:post"] = { bild = "📦", name = "Post" },
 	["job:holz"] = { bild = "🪵", name = "Sägewerk" },
 	["job:koffer"] = { bild = "🧳", name = "Flughafen" },
@@ -48,6 +50,7 @@ local ORTE: { [string]: { bild: string, name: string, hoch: boolean? } } = {
 local VIERTEL = {
 	{ "Innenstadt", 0, 70 }, { "Bergland", -820, -440 }, { "Wald", 250, -900 }, { "Flughafen", 900, -700 }, { "Bauernland", 820, 190 },
 	{ "Seedorf", 640, 730 }, { "Kirmes", -650, 680 }, { "Südstrand", 150, 1040 }, { "Leuchtturm", -1330, 880 },
+	{ "Winterinsel", 2160, 640 }, { "Winterberg", 2350, -120 },
 }
 
 -- Die kleine Karte blendet weit entfernte Kacheln aus, damit das Mitlaufen flüssig bleibt
@@ -66,7 +69,7 @@ local function neu(klasse: string, werte: { [string]: any }, eltern: Instance?):
 end
 
 local function aufKarte(p: Vector3): UDim2
-	return UDim2.fromScale((p.X + HALB) / (HALB * 2), (p.Z + HALB) / (HALB * 2))
+	return UDim2.fromScale((p.X - MITTE_X + HALB) / (HALB * 2), (p.Z + HALB) / (HALB * 2))
 end
 
 local MITTE = Vector2.new(0.5, 0.5)
@@ -212,7 +215,7 @@ function Karte.istOffen(): boolean
 end
 
 ---------------------------------------------------------------- Zoomen und Verschieben der großen Karte
-local MAX_ZOOM = 24
+local MAX_ZOOM = 34
 local kante = 600 -- Bildschirmgröße der großen Karte
 local zoom = 1
 local versatz = Vector2.zero -- linke obere Ecke der Zeichnung im Rahmen
@@ -255,7 +258,7 @@ local function zeigeMich()
 	if w and w:IsA("BasePart") then
 		zoom = math.max(zoom, 3)
 		local p = w.CFrame.Position
-		versatz = Vector2.new(kante / 2 - (p.X + HALB) / (HALB * 2) * kante * zoom, kante / 2 - (p.Z + HALB) / (HALB * 2) * kante * zoom)
+		versatz = Vector2.new(kante / 2 - (p.X - MITTE_X + HALB) / (HALB * 2) * kante * zoom, kante / 2 - (p.Z + HALB) / (HALB * 2) * kante * zoom)
 		wendeAn()
 	end
 end
@@ -455,7 +458,7 @@ function Karte.starte(gui: ScreenGui, umschalten: () -> ())
 			local ganz = kleinGroesse * HALB * 2 / AUSSCHNITT
 			klein.flaeche.Size = UDim2.fromOffset(ganz, ganz)
 			klein.flaeche.Position = UDim2.fromOffset(
-				kleinGroesse / 2 - (cf.Position.X + HALB) / (HALB * 2) * ganz,
+				kleinGroesse / 2 - (cf.Position.X - MITTE_X + HALB) / (HALB * 2) * ganz,
 				kleinGroesse / 2 - (cf.Position.Z + HALB) / (HALB * 2) * ganz
 			)
 		end

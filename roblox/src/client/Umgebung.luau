@@ -86,7 +86,54 @@ local function ortAufRunde(strecke: number): (Vector3, Vector3)
 	return Vector3.new(-HALB, 0, -r), -Vector3.zAxis
 end
 
+---------------------------------------------------------------- Schneefall
+-- Eine Wolke aus Flocken folgt der Kamera. Unter einem Dach schneit es nicht.
+local function starteSchnee()
+	local wolke = Instance.new("Part")
+	wolke.Name = "Schneewolke"
+	wolke.Size = Vector3.new(130, 1, 130)
+	wolke.Transparency = 1
+	wolke.Anchored = true
+	wolke.CanCollide = false
+	wolke.CanQuery = false
+	wolke.CanTouch = false
+	wolke.CastShadow = false
+	local flocken = Instance.new("ParticleEmitter")
+	flocken.Color = ColorSequence.new(Color3.new(1, 1, 1))
+	flocken.LightInfluence = 0.6
+	flocken.Size = NumberSequence.new(0.32)
+	flocken.Lifetime = NumberRange.new(5, 6)
+	flocken.Rate = 260
+	flocken.Speed = NumberRange.new(9, 13)
+	flocken.SpreadAngle = Vector2.new(14, 14)
+	flocken.EmissionDirection = Enum.NormalId.Bottom
+	flocken.Parent = wolke
+	wolke.Parent = workspace
+	local suche = RaycastParams.new()
+	suche.FilterType = Enum.RaycastFilterType.Exclude
+	local seit = 1
+	RunService.Heartbeat:Connect(function(dt)
+		local kamera = workspace.CurrentCamera
+		if not kamera then
+			return
+		end
+		local cf = kamera.CFrame
+		wolke.CFrame = CFrame.new(cf.Position + Vector3.new(0, 34, 0))
+		seit += dt
+		if seit > 0.4 then
+			seit = 0
+			local figur = Players.LocalPlayer.Character
+			local w = figur and figur:FindFirstChild("HumanoidRootPart")
+			if figur and w and w:IsA("BasePart") then
+				suche.FilterDescendantsInstances = { figur }
+				flocken.Enabled = workspace:Raycast(w.Position, Vector3.new(0, 22, 0), suche) == nil
+			end
+		end
+	end)
+end
+
 function Umgebung.starte()
+	starteSchnee()
 	local ordner = Instance.new("Folder")
 	ordner.Name = "Passanten"
 	ordner.Parent = workspace

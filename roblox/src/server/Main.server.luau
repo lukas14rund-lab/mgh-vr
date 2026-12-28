@@ -18,6 +18,7 @@ local Fuhrpark = require(script.Parent.Fuhrpark)
 local Berufe = require(script.Parent.Berufe)
 local Verkehr = require(script.Parent.Verkehr)
 local Paesse = require(script.Parent.Paesse)
+local Klappbruecke = require(script.Parent.Klappbruecke)
 
 ---------------------------------------------------------------- Welt
 if not workspace:FindFirstChild("Stadt") then
@@ -27,9 +28,9 @@ end
 -- Meer mit sandigem Grund. Unter der Inselmitte bleibt es weg; der Rest steckt unsichtbar in der Insel.
 task.spawn(function()
 	local kacheln = 0
-	for x = -1920, 1920, 256 do
+	for x = -1920, 3200, 256 do
 		for z = -1920, 1920, 256 do
-			if math.sqrt(x * x + z * z) > 780 then
+			if math.sqrt(x * x + z * z) > 780 and math.sqrt((x - 2250) ^ 2 + (z - 60) ^ 2) > 230 then
 				workspace.Terrain:FillBlock(CFrame.new(x, -34, z), Vector3.new(256, 12, 256), Enum.Material.Sand)
 				workspace.Terrain:FillBlock(CFrame.new(x, -16, z), Vector3.new(256, 24, 256), Enum.Material.Water)
 				kacheln += 1
@@ -242,6 +243,8 @@ local function verbinde(knopf: Instance)
 			Netz.Nachricht:FireClient(spieler, "Laden", was)
 		elseif art == "haus" then
 			hausKnopf(spieler, was)
+		elseif art == "bruecke" then
+			Klappbruecke.wunsch(spieler)
 		end
 	end)
 end
@@ -408,6 +411,7 @@ task.spawn(function()
 		Greifen.takt()
 		Fuhrpark.takt()
 		Verkehr.takt(dt)
+		Klappbruecke.takt()
 		Berufe.takt(dt)
 		pruefeTore()
 		for _, spieler in Players:GetPlayers() do

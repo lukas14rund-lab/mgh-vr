@@ -22,10 +22,10 @@
         "EnvironmentDiffuseScale": 0.5
       },
       "Sonnenstrahlen": { "$className": "SunRaysEffect", "$properties": { "Intensity": 0.06, "Spread": 0.7 } },
-      "Farben": { "$className": "ColorCorrectionEffect", "$properties": { "Contrast": 0.08, "Saturation": 0.06 } },
+      "Farben": { "$className": "ColorCorrectionEffect", "$properties": { "Contrast": 0.08, "Saturation": 0.02 } },
       "Atmosphaere": {
         "$className": "Atmosphere",
-        "$properties": { "Density": 0.22, "Haze": 0.8, "Color": [0.8, 0.9, 1.0] }
+        "$properties": { "Density": 0.28, "Haze": 1.4, "Color": [0.86, 0.92, 1.0] }
       }
     }
   }

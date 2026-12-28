@@ -34,11 +34,14 @@ Fahrzeuge, Kleidung, Zuhause und Hilfe liegen auf den Tasten 1 bis 4. **M** öff
 
 ## Was es gibt
 
-- **14 Jobs auf der ganzen Insel:** Pizza, Eis und Pakete liefern, Müll, Äpfel, Holz und Koffer sammeln, Feuer löschen, Blumen gießen, Angeln, Taxi, Bus, Stadtrennen und Inselrallye
+- **14 Jobs auf der ganzen Insel:** Pizza, Kakao und Pakete liefern, Müll, Äpfel, Holz und Koffer sammeln, Feuer löschen, Blumen gießen, Angeln, Taxi, Bus, Stadtrennen und Inselrallye
 - **Eine runde Insel** mit Buchten, geschwungenen Straßen, die über Hügel führen, und einem Serpentinenweg: Innenstadt, Bergland, Wald, Flughafen, Bauernland, Seedorf, Kirmes, Südstrand und eine Leuchtturminsel mit Brücke
+- **Winter:** Schnee, zugefrorene Seen, Schneefall, Schneemänner und Lichterketten
+- **Winterinsel** im Osten: 100 Studs hoher Berg mit Straße bis zum Gipfel, Rodelbahn, Weihnachtsmarkt und Eissee
+- **Klappbrücke** zur Winterinsel: geht regelmäßig oder am Schaltkasten (E) auf, lässt ein Schiff durch und wieder zu
 - **5 Fahrzeuge** vom Roller (gratis) bis zum Monstertruck
 - **Fliegender Weihnachtsschlitten** für 199 Robux (Game-Pass): Leertaste steigt, Shift sinkt, X steigt aus
-- **Verkehr:** 24 Bot-Autos fahren auf den Straßen. Davorstellen, dann halten sie an; mit E den Fahrer rausziehen und selbst fahren
+- **Verkehr:** 30 Bot-Autos fahren auf den Straßen. Davorstellen, dann halten sie an; mit E den Fahrer rausziehen und selbst fahren
 - **45 Garagen** mit Autos zum Klauen
 - Liegt dein Auto auf dem Dach, dreht es sich nach 5 Sekunden von selbst um
 - Spieler, Bewohner und Passanten sind fest, man läuft nicht durch sie hindurch

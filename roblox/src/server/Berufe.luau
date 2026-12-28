@@ -38,7 +38,7 @@ ordner.Parent = workspace
 local TITEL = {
 	pizza = "🍕 Pizza ausliefern", muell = "🗑️ Müll sammeln", obst = "🍎 Äpfel pflücken",
 	taxi = "🚕 Taxi fahren", rennen = "🏁 Stadtrennen", rallye = "🏎️ Inselrallye",
-	eis = "🍦 Eis verkaufen", post = "📦 Pakete zustellen", holz = "🪵 Holz holen", koffer = "🧳 Koffer verladen",
+	eis = "☕ Kakao verkaufen", post = "📦 Pakete zustellen", holz = "🪵 Holz holen", koffer = "🧳 Koffer verladen",
 	feuer = "🚒 Feuer löschen", blumen = "🌻 Blumen gießen", bus = "🚌 Bus fahren", angeln = "🎣 Angeln",
 }
 local SAMMELN = {
@@ -50,7 +50,7 @@ local SAMMELN = {
 -- Lieferjobs: "weit" begrenzt die Entfernung zum Kunden, "tempo" sind Studs pro Sekunde für das Trinkgeld
 local LIEFERN = {
 	pizza = { was = "Pizza", kunden = "Kunde", anzahl = 3, nah = 80, weit = 330, tempo = 12, spaet = "Geliefert, aber leider kalt." },
-	eis = { was = "Eis", kunden = "Strandgast", anzahl = 5, nah = 40, weit = 320, tempo = 14, spaet = "Geliefert, aber halb geschmolzen." },
+	eis = { was = "Kakao", kunden = "Strandgast", anzahl = 5, nah = 40, weit = 320, tempo = 14, spaet = "Geliefert, aber schon kalt." },
 	post = { was = "Paket", kunden = "Kunde", anzahl = 4, nah = 250, weit = 1300, tempo = 20, spaet = "Zugestellt, aber zu spät für Trinkgeld." },
 }
 -- Jobs, bei denen man kurz vor Ort bleiben muss
@@ -151,18 +151,18 @@ local function neueWare(spieler: Player, a: Auftrag)
 	local pos = if wurzel then wurzel.Position + wurzel.CFrame.LookVector * 3 else Vector3.new(40, 4, -45)
 	local ware: Part
 	if a.art == "eis" then
-		ware = ding("Eis", Vector3.new(1.5, 1.5, 1.5), Color3.fromRGB(255, 170, 200), pos)
+		ware = ding("Kakao", Vector3.new(1.5, 1.5, 1.5), Color3.fromRGB(120, 72, 45), pos)
 		ware.Shape = Enum.PartType.Ball
 		local waffel = Instance.new("Part")
-		waffel.Name = "Waffel"
-		waffel.Size = Vector3.new(0.8, 1.6, 0.8)
-		waffel.Color = Color3.fromRGB(215, 160, 90)
+		waffel.Name = "Becher"
+		waffel.Size = Vector3.new(1.7, 2, 1.7)
+		waffel.Color = Color3.fromRGB(250, 250, 250)
 		waffel.CanCollide = false
 		waffel.Massless = true
 		local halt = Instance.new("Weld")
 		halt.Part0 = ware
 		halt.Part1 = waffel
-		halt.C0 = CFrame.new(0, -1.2, 0)
+		halt.C0 = CFrame.new(0, -0.7, 0)
 		halt.Parent = waffel
 		waffel.Parent = ware
 	elseif a.art == "post" then
