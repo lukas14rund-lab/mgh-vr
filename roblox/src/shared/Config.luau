@@ -61,13 +61,12 @@ Config.Haeuser = {
 	{ id = "villa", name = "Villa", preis = 12000, miete = 120 },
 } :: { Haus }
 
-Config.HautFarben = {
+-- Farben der Figuren; mit der ersten fängt jeder Spieler an
+Config.FigurFarben = {
+	Color3.fromRGB(236, 220, 88), Color3.fromRGB(235, 80, 70), Color3.fromRGB(255, 150, 50), Color3.fromRGB(90, 190, 90),
+	Color3.fromRGB(60, 140, 230), Color3.fromRGB(130, 90, 210), Color3.fromRGB(245, 245, 245), Color3.fromRGB(50, 50, 60),
 	Color3.fromRGB(255, 214, 170), Color3.fromRGB(224, 172, 125), Color3.fromRGB(165, 110, 75), Color3.fromRGB(100, 65, 45),
 	Color3.fromRGB(130, 215, 120), Color3.fromRGB(120, 190, 255), Color3.fromRGB(255, 150, 200), Color3.fromRGB(190, 150, 255),
-}
-Config.AnzugFarben = {
-	Color3.fromRGB(235, 80, 70), Color3.fromRGB(255, 150, 50), Color3.fromRGB(255, 215, 70), Color3.fromRGB(90, 190, 90),
-	Color3.fromRGB(60, 140, 230), Color3.fromRGB(130, 90, 210), Color3.fromRGB(245, 245, 245), Color3.fromRGB(50, 50, 60),
 }
 
 Config.Lohn = {

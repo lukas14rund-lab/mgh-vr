@@ -92,7 +92,7 @@ function Umgebung.starte()
 	ordner.Parent = workspace
 	local wuerfel = Random.new(7)
 	for i = 1, 12 do
-		local m = Figur.baue(Config.HautFarben[wuerfel:NextInteger(1, #Config.HautFarben)], Config.AnzugFarben[wuerfel:NextInteger(1, #Config.AnzugFarben)])
+		local m = Figur.baue(Config.FigurFarben[wuerfel:NextInteger(1, #Config.FigurFarben)])
 		m.Name = "Passant"
 		Figur.setzeHut(m, Config.Huete[wuerfel:NextInteger(1, #Config.Huete - 1)].id)
 		m.Parent = ordner

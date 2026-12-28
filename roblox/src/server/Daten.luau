@@ -11,7 +11,7 @@ export type Profil = {
 	huete: { [string]: boolean },
 	haeuser: { [string]: boolean },
 	enten: { [string]: boolean },
-	hut: string, haut: number, anzug: number, zuhause: string,
+	hut: string, farbe: number, zuhause: string,
 }
 
 local Daten = {}
@@ -36,7 +36,7 @@ local function neu(): Profil
 	return {
 		geld = Config.StartGeld,
 		fahrzeuge = { roller = true }, huete = {}, haeuser = {}, enten = {},
-		hut = "", haut = math.random(#Config.HautFarben), anzug = math.random(#Config.AnzugFarben), zuhause = "",
+		hut = "", farbe = 1, zuhause = "",
 	}
 end
 

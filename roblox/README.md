@@ -46,7 +46,7 @@ Fahrzeuge, Kleidung, Zuhause und Hilfe liegen auf den Tasten 1 bis 4. **M** öff
 - Gehwege ohne Bordstein an den Landstraßen, mit sanftem Übergang zur Wiese: Man kann überall runter- und rauffahren
 - Eine unsichtbare Grenze rund um die Insel
 - **6 Häuser**, die Miete bringen und Startpunkt werden
-- **6 Hüte**, dazu Haut- und Anzugfarben
+- **6 Hüte**, dazu 16 Farben für die Figur
 - 25 versteckte goldene Enten, Fußball mit Toren, Trampoline, Rutsche, Tag und Nacht
 
 ## Schlitten für Robux verkaufen

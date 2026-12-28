@@ -41,7 +41,7 @@ task.spawn(function()
 	end
 end)
 
-local vorlage = Figur.baue(Config.HautFarben[1], Config.AnzugFarben[1], true)
+local vorlage = Figur.baue(Config.FigurFarben[1], true)
 vorlage.Name = "StarterCharacter"
 vorlage.Parent = StarterPlayer
 
@@ -82,7 +82,7 @@ Fuhrpark.umwerfen = umwerfen
 local function aussehen(spieler: Player)
 	local figur, p = spieler.Character, Daten.hole(spieler)
 	if figur and p then
-		Figur.faerbe(figur, Config.HautFarben[p.haut] or Config.HautFarben[1], Config.AnzugFarben[p.anzug] or Config.AnzugFarben[1])
+		Figur.faerbe(figur, Config.FigurFarben[p.farbe] or Config.FigurFarben[1])
 		Figur.setzeHut(figur, p.hut)
 	end
 end
@@ -336,15 +336,9 @@ aktionen.hut = function(spieler, p, id)
 	aussehen(spieler)
 	sendeProfil(spieler)
 end
-aktionen.haut = function(spieler, p, nr)
-	if type(nr) == "number" and Config.HautFarben[nr] then
-		p.haut = nr
-		aussehen(spieler)
-	end
-end
-aktionen.anzug = function(spieler, p, nr)
-	if type(nr) == "number" and Config.AnzugFarben[nr] then
-		p.anzug = nr
+aktionen.farbe = function(spieler, p, nr)
+	if type(nr) == "number" and Config.FigurFarben[nr] then
+		p.farbe = nr
 		aussehen(spieler)
 	end
 end

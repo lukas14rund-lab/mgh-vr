@@ -92,7 +92,7 @@ local function bewege(modell: Model, z: Zustand, dt: number, zeit: number)
 
 	local schwung = s * 0.95 * gang * (if haelt or luft then 0.15 else 1)
 	local flattern = if luft then math.sin(zeit * 22 + z.zufall) * 0.35 else 0
-	local spreiz = 0.18 + math.abs(huepf) * 1.5 + (if haelt then -0.25 else gang * 0.15)
+	local spreiz = 0.3 + math.abs(huepf) * 1.5 + (if haelt then -0.25 else gang * 0.15)
 	m.ArmL.Transform = W(arme - schwung + flattern, 0, -spreiz + seite * 0.8)
 	m.ArmR.Transform = W(arme + schwung - flattern, 0, spreiz + seite * 0.8)
 

@@ -190,7 +190,7 @@ local function knopf(an: Instance, aktion: string, objekt: string, text: string,
 end
 
 local function bewohner(name: string, cf: CFrame, haut: number, anzug: number, hut: string, aktion: string?, text: string?)
-	local f = Figur.baue(Config.HautFarben[haut], Config.AnzugFarben[anzug])
+	local f = Figur.baue(Config.FigurFarben[(haut * 3 + anzug * 2) % #Config.FigurFarben + 1])
 	f.Name = name
 	Figur.setzeHut(f, hut)
 	for _, d in f:GetDescendants() do

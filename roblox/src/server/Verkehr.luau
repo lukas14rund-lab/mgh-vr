@@ -226,7 +226,7 @@ local function neuerWagen(abstand: number): boolean
 	local chassis = modell.PrimaryPart :: BasePart
 
 	-- Kein Humanoid: Der Fahrer ist nur an das Auto geklebt
-	local fahrer = Figur.baue(Config.HautFarben[math.random(#Config.HautFarben)], Config.AnzugFarben[math.random(#Config.AnzugFarben)])
+	local fahrer = Figur.baue(Config.FigurFarben[math.random(#Config.FigurFarben)])
 	fahrer.Name = "Fahrer"
 	Figur.setzeHut(fahrer, Config.Huete[math.random(#Config.Huete - 1)].id)
 	local wurzel = fahrer.PrimaryPart :: BasePart

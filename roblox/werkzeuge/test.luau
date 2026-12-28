@@ -982,9 +982,17 @@ sende("fahrzeug", "kleinwagen")
 pruefe("Kleinwagen gekauft", p.fahrzeuge.kleinwagen and p.geld == 2980, p.geld)
 sende("fahrzeug", 123)
 sende("hut", {})
-sende("haut", 99)
+sende("farbe", 99)
 sende("gibtsnicht", nil)
-pruefe("Unsinn vom Client ändert nichts", p.geld == 2980 and p.haut <= 8)
+pruefe("Unsinn vom Client ändert nichts", p.geld == 2980 and p.farbe == 1)
+sende("farbe", 5)
+do
+	local soll, falsch = lade(place:GetService("ReplicatedStorage").Gemeinsam.Config).FigurFarben[5], 0
+	for _, d in ich.Character:GetDescendants() do
+		if (d.Name == "Farbe" or d.Name == "Head") and (d.Color.R - soll.R) ^ 2 + (d.Color.G - soll.G) ^ 2 + (d.Color.B - soll.B) ^ 2 > 0.001 then falsch += 1 end
+	end
+	pruefe("Farbe gilt für die ganze Figur", p.farbe == 5 and falsch == 0, falsch)
+end
 drueck("laden:fahrzeuge")
 drueck("laden:kleidung")
 task.wait(0.05)

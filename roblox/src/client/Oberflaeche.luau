@@ -180,12 +180,12 @@ local function eintrag(titel: string, unter: string, farbe: Color3?, beschriftun
 end
 
 local function farbwahl(titel: string, farben: { Color3 }, aktion: string)
-	local f = zeile(76)
+	local f = zeile(38 + math.ceil(#farben / 8) * 40)
 	text(f, { Text = titel, Size = UDim2.new(1, -28, 0, 24), Position = UDim2.fromOffset(14, 5), TextSize = 17 })
 	for i, farbe in farben do
 		knopf(f, "", farbe, function()
 			Aktion:FireServer(aktion, i)
-		end, { Size = UDim2.new(0.125, -8, 0, 34), Position = UDim2.new((i - 1) * 0.125, 4, 0, 34) })
+		end, { Size = UDim2.new(0.125, -8, 0, 34), Position = UDim2.new((i - 1) % 8 * 0.125, 4, 0, 34 + (i - 1) // 8 * 40) })
 	end
 end
 
@@ -231,8 +231,7 @@ bauen.fahrzeuge = function()
 end
 bauen.kleidung = function()
 	fensterTitel.Text = "Kleidung"
-	farbwahl("Hautfarbe", Config.HautFarben, "haut")
-	farbwahl("Anzug", Config.AnzugFarben, "anzug")
+	farbwahl("Farbe", Config.FigurFarben, "farbe")
 	for _, h in Config.Huete do
 		local hat = h.preis == 0 or profil.huete[h.id]
 		local traegt = profil.hut == h.id

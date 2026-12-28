@@ -231,7 +231,7 @@ local function starteSammeln(a: Auftrag)
 			stamm.Material = Enum.Material.Wood
 			table.insert(a.dinge, stamm)
 		elseif a.art == "koffer" then
-			local farben = Config.AnzugFarben
+			local farben = Config.FigurFarben
 			table.insert(a.dinge, ding("Koffer", Vector3.new(2.6, 2, 1), farben[math.random(#farben)], p.Position))
 		else
 			local apfel = ding("Apfel", Vector3.new(1.4, 1.4, 1.4), Color3.fromRGB(225, 45, 45), p.Position)
@@ -299,7 +299,7 @@ local function neuerGast(a: Auftrag, von: Vector3)
 		a.gast:Destroy()
 	end
 	local ort = zufallsZiel("Taxipunkt", von, 60, nil, 520)
-	local gast = Figur.baue(Config.HautFarben[math.random(#Config.HautFarben)], Config.AnzugFarben[math.random(#Config.AnzugFarben)])
+	local gast = Figur.baue(Config.FigurFarben[math.random(#Config.FigurFarben)])
 	gast.Name = "Fahrgast"
 	Figur.setzeHut(gast, Config.Huete[math.random(#Config.Huete)].id)
 	gast:PivotTo(CFrame.new(ort.Position + Vector3.new(0, Figur.BODENABSTAND, 0)) * CFrame.Angles(0, math.random() * 6, 0))
