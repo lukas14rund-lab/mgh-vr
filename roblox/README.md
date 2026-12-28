@@ -39,6 +39,7 @@ Fahrzeuge, Kleidung, Zuhause und Hilfe liegen auf den Tasten 1 bis 4. **M** öff
 - **Winter:** Schnee, zugefrorene Seen, Schneefall, Schneemänner und Lichterketten
 - **Winterinsel** im Osten: 100 Studs hoher Berg mit Straße bis zum Gipfel, Rodelbahn, Weihnachtsmarkt und Eissee
 - **Klappbrücke** zur Winterinsel: geht regelmäßig oder am Schaltkasten (E) auf, lässt ein Schiff durch und wieder zu
+- **Zipline** vom Gipfel über das Meer auf ein Hochhaus in der Stadt und weiter zur Pizzeria
 - **5 Fahrzeuge** vom Roller (gratis) bis zum Monstertruck
 - **Fliegender Weihnachtsschlitten** für 199 Robux (Game-Pass): Leertaste steigt, Shift sinkt, X steigt aus
 - **Verkehr:** 30 Bot-Autos fahren auf den Straßen. Davorstellen, dann halten sie an; mit E den Fahrer rausziehen und selbst fahren
@@ -47,7 +48,7 @@ Fahrzeuge, Kleidung, Zuhause und Hilfe liegen auf den Tasten 1 bis 4. **M** öff
 - Spieler, Bewohner und Passanten sind fest, man läuft nicht durch sie hindurch
 - Straßen, Kurven und Kreuzungen gehen ohne Lücken ineinander über und haben keine Kanten
 - Gehwege ohne Bordstein an den Landstraßen, mit sanftem Übergang zur Wiese: Man kann überall runter- und rauffahren
-- Eine unsichtbare Grenze rund um die Insel
+- Eine unsichtbare Grenze rund um beide Inseln; dazwischen kann der Schlitten frei fliegen
 - **6 Häuser**, die Miete bringen und Startpunkt werden
 - **6 Hüte**, dazu 16 Farben für die Figur
 - 25 versteckte goldene Enten, Fußball mit Toren, Trampoline, Rutsche, Tag und Nacht

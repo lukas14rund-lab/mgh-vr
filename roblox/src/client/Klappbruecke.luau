@@ -1,5 +1,5 @@
 --!strict
--- Zeigt die Klappbrücke: Flügel, Schranken, Ampeln und das Schiff folgen dem Zustand vom Server.
+-- Zeigt die Klappbrücke: Flügel, Ampeln und das Schiff folgen dem Zustand vom Server.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local SoundService = game:GetService("SoundService")
@@ -16,18 +16,16 @@ local function sanft(t: number): number
 	return t * t * (3 - 2 * t)
 end
 
--- Wie weit offen (0..1) und wie weit die Schranken unten sind (0..1)
-function Klappbruecke.stellung(zustand: string, dauer: number): (number, number)
-	if zustand == "warnung" then
-		return 0, sanft(dauer / 2)
-	elseif zustand == "auf" then
-		return sanft(dauer / B.klappen), 1
+-- Wie weit offen (0..1)
+function Klappbruecke.stellung(zustand: string, dauer: number): number
+	if zustand == "auf" then
+		return sanft(dauer / B.klappen)
 	elseif zustand == "offen" then
-		return 1, 1
+		return 1
 	elseif zustand == "ab" then
-		return 1 - sanft(dauer / B.klappen), 1
+		return 1 - sanft(dauer / B.klappen)
 	end
-	return 0, 1 - sanft(dauer / 2)
+	return 0
 end
 
 function Klappbruecke.starte()
@@ -55,7 +53,7 @@ function Klappbruecke.starte()
 		local zustand = tostring(ordner:GetAttribute("Zustand"))
 		local jetzt = workspace:GetServerTimeNow()
 		local dauer = jetzt - ((ordner:GetAttribute("Seit") :: number?) or 0)
-		local offen, schranke = Klappbruecke.stellung(zustand, dauer)
+		local offen = Klappbruecke.stellung(zustand, dauer)
 
 		-- Das Schiff fährt durch, während die Brücke auf ist, jedes Mal in die andere Richtung
 		local gesamt = B.klappen * 2 + B.offen
@@ -64,15 +62,12 @@ function Klappbruecke.starte()
 		local weg = (sanft(fahrt / gesamt) * 2 - 1) * B.schiffsweg * hin
 
 		-- Nur anfassen, was sich geändert hat
-		local kennung = string.format("%.4f %.3f %.2f %s", offen, schranke, weg, zustand)
+		local kennung = string.format("%.4f %.2f %s", offen, weg, zustand)
 		if kennung ~= letzte then
 			letzte = kennung
 			for _, t in teile do
 				if t.art == "Fluegel" then
 					local dreh = CFrame.new(t.angel) * CFrame.Angles(0, 0, -t.seite * offen * B.winkel)
-					t.p.CFrame = dreh * CFrame.new(-t.angel) * t.zu
-				elseif t.art == "Schranke" then
-					local dreh = CFrame.new(t.angel) * CFrame.Angles(t.seite * (1 - schranke) * 1.45, 0, 0)
 					t.p.CFrame = dreh * CFrame.new(-t.angel) * t.zu
 				elseif t.art == "Ampel" then
 					t.p.Color = if zustand == "zu" then GRUEN else ROT

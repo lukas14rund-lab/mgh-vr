@@ -245,6 +245,11 @@ local function verbinde(knopf: Instance)
 			hausKnopf(spieler, was)
 		elseif art == "bruecke" then
 			Klappbruecke.wunsch(spieler)
+		elseif art == "zipline" then
+			local h, figur = Netz.humanoid(spieler), spieler.Character
+			if h and figur and not h.SeatPart and not figur:GetAttribute("Umgefallen") then
+				Netz.Nachricht:FireClient(spieler, "Zipline", knopf.Parent)
+			end
 		end
 	end)
 end

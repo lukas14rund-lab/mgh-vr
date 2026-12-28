@@ -18,6 +18,7 @@ Config.GreifWeite = 9
 Config.WurfTempo = 55
 Config.TagInMinuten = 16
 Config.FlugHoehe = 190 -- höher steigt der Schlitten nicht
+Config.ZiplineTempo = 110
 Config.EntenLohn = 100
 Config.EntenBonus = 2000
 

@@ -1085,7 +1085,11 @@ function Welt.baue(): Folder
 				innen = innen or (j ~= i and math.sqrt((x - a[1]) ^ 2 + (z - a[2]) ^ 2) < a[3] + 84)
 			end
 			if not innen then
-				local wand = teil("Grenze", Vector3.new(4, 300, 28), CFrame.new(x, 90, z) * CFrame.Angles(0, -w, 0), WEISS)
+				-- Zwischen den Inseln endet die Wand knapp über dem Wasser: Der Schlitten fliegt drüber,
+				-- schwimmen kann man trotzdem nicht
+				local niedrig = x > 1200 and x < 1900 and z > -480 and z < 450
+				local hoch = if niedrig then 58 else 300
+				local wand = teil("Grenze", Vector3.new(4, hoch, 28), CFrame.new(x, (if niedrig then -2 else 240) - hoch / 2, z) * CFrame.Angles(0, -w, 0), WEISS)
 				wand.Transparency = 1
 				wand.CanQuery = false
 				wand.CastShadow = false
@@ -1102,11 +1106,14 @@ function Welt.baue(): Folder
 		wand.CastShadow = false
 	end
 	for _, s in { -1, 1 } do
-		grenze(Vector3.new(130, 300, 4), Vector3.new(1485, 90, BRUECKE.z + s * 26))
+		grenze(Vector3.new(130, 58, 4), Vector3.new(1485, -31, BRUECKE.z + s * 26))
 		for _, x in { 1430, 1540 } do
-			grenze(Vector3.new(4, 300, 36), Vector3.new(x, 90, BRUECKE.z + s * 42))
+			grenze(Vector3.new(4, 58, 36), Vector3.new(x, -31, BRUECKE.z + s * 42))
 		end
 	end
+	-- Nördlich und südlich der Meerenge schließt die hohe Grenze beide Inseln zusammen ein
+	grenze(Vector3.new(430, 300, 4), Vector3.new(1616, 90, -480))
+	grenze(Vector3.new(390, 300, 4), Vector3.new(1478, 90, 450))
 	grenze(Vector3.new(4, 66, 54), Vector3.new(BRUECKE.x, BRUECKE.y - 2.5 - 33, BRUECKE.z))
 
 	gruppe("Strassen")
@@ -1986,6 +1993,51 @@ function Welt.baue(): Folder
 	end
 	aufKarte = true
 
+	---------------------------------------------------------------- Ziplines: vom Gipfel auf ein Hochhaus der Stadt und weiter zur Pizzeria
+	gruppe("Zipline")
+	-- "von" und "nach" sind Standhöhen; das Seil hängt 8 höher. Gefahren wird im Client (Zipline).
+	local SEIL = Vector3.new(0, 8, 0)
+	local function zipline(nr: number, start: Vector3, ziel: Vector3)
+		local a, b = start + SEIL, ziel + SEIL
+		local lang = (b - a).Magnitude
+		local lage = fahrbahnLage(a, b)
+		local stuecke = math.ceil(lang / 1500)
+		for i = 1, stuecke do
+			local s = teil("Seil", Vector3.new(0.3, 0.3, lang / stuecke), lage * CFrame.new(0, 0, ((i - 0.5) / stuecke - 0.5) * lang), rgb(45, 48, 55), M.Metal)
+			s.CanCollide = false
+		end
+		local vor = Vector3.new(b.X - a.X, 0, b.Z - a.Z).Unit
+		for i, p in { start - vor * 3, ziel + vor * 1.5 } do
+			for _, s in { -2.2, 2.2 } do
+				teil("Pfosten", Vector3.new(0.7, 9, 0.7), blick(p + Vector3.new(0, 4.5, 0), p + vor + Vector3.new(0, 4.5, 0)) * CFrame.new(s, 0, 0), rgb(215, 60, 60), M.Metal)
+			end
+			teil("Pfosten", Vector3.new(5.1, 0.7, 0.7), blick(p + Vector3.new(0, 8.8, 0), p + vor + Vector3.new(0, 8.8, 0)), rgb(215, 60, 60), M.Metal)
+			if i == 1 then
+				local griff = punkt("Ziplinestart", p + vor * 2 + Vector3.new(0, 3, 0))
+				griff:SetAttribute("Von", start)
+				griff:SetAttribute("Nach", ziel)
+				knopf(griff, "zipline:" .. nr, "Zipline", "Runtersausen")
+			end
+		end
+	end
+	-- Startrampe neben der Gipfelhütte
+	local rampe = Vector3.new(2311, gipfel.Y + 5, 0)
+	teil("Podest", Vector3.new(12, 1, 12), CFrame.new(rampe - Vector3.new(0, 0.5, 0)), HOLZ, M.WoodPlanks)
+	for _, sx in { -5, 5 } do
+		for _, sz in { -5, 5 } do
+			teil("Stuetze", Vector3.new(1, 22, 1), CFrame.new(rampe + Vector3.new(sx, -12, sz)), STAMM, M.Wood)
+		end
+	end
+	local stufen = math.ceil((rampe.Y - hoehe(2311, 24)) / 1.3)
+	for i = 1, stufen do
+		teil("Stufe", Vector3.new(8, 10, 2), CFrame.new(2311, rampe.Y - i * 1.3 - 5, 5 + i * 2), HOLZ, M.WoodPlanks)
+	end
+	schild("ZIPLINE\nin die Stadt", Vector3.new(10, 4, 0.5), CFrame.new(2321, rampe.Y + 4, 8) * CFrame.Angles(0, math.pi, 0), rgb(40, 110, 190))
+	zipline(1, rampe - Vector3.new(4, 0, 0), Vector3.new(126, 57.1, -127))
+	-- Podest, damit die Füße nicht über die Dachkante schrammen
+	teil("Podest", Vector3.new(7, 2, 7), CFrame.new(110, 58.1, -113.4), HOLZ, M.WoodPlanks)
+	zipline(2, Vector3.new(109, 59.1, -112.2), Vector3.new(46, 15.1, -61))
+
 	---------------------------------------------------------------- Klappbrücke
 	-- Bewegt wird sie auf jedem Gerät (Klappbruecke im Client) nach dem Zustand, den der Server vorgibt.
 	-- "Zu" merkt sich die Lage in geschlossener Stellung.
@@ -2049,24 +2101,10 @@ function Welt.baue(): Folder
 			kugel("Lampe", 2.4, Vector3.new(tx, 26.4, bz + s * (hb + 4.6)), rgb(255, 240, 190)):AddTag("Lampe")
 			local ampel = kugel("Ampel", 1.8, Vector3.new(tx + seite * 3.6, 16, bz + s * (hb + 3)), rgb(70, 220, 100), M.Neon)
 			beweglich(ampel, "Ampel", seite)
-			-- Schranke: ein Arm je Fahrbahnhälfte
-			local sx = angelX + seite * 10
-			local drehpunkt = Vector3.new(sx, by + 3.4, bz + s * (hb - 0.4))
-			teil("Schrankenpfosten", Vector3.new(1.4, 4.2, 1.4), CFrame.new(sx, by + 2.1, bz + s * (hb - 0.2)), WEISS, M.Metal)
-			for k = 0, 3 do
-				local arm = teil("Schranke", Vector3.new(0.5, 0.8, 2.6), CFrame.new(sx, by + 3.4, bz + s * (hb - 1.8 - k * 2.6)), if k % 2 == 0 then rgb(220, 45, 45) else WEISS)
-				arm.CanCollide = false
-				beweglich(arm, "Schranke", s, drehpunkt)
-			end
 		end
 		teil("Pfeiler", Vector3.new(16, 34, hb * 2 + 6), CFrame.new(angelX + seite * 8, by - 2.4 - 17, bz), STEIN, M.Concrete)
 		teil("Pfeiler", Vector3.new(6, 34, hb * 2), CFrame.new(if seite < 0 then BRUECKE.west + 80 else BRUECKE.ost - 80, -13.4, bz), STEIN, M.Concrete)
-		local sperre = teil("Sperre", Vector3.new(1, 40, hb * 2 + 2), CFrame.new(angelX + seite * 9, by + 20, bz), WEISS)
-		sperre.Transparency = 1
-		sperre.CanCollide = false
-		sperre.CanQuery = false
-		sperre.CastShadow = false
-		-- Schaltkasten vor der Schranke
+		-- Schaltkasten
 		local kasten = teil("Schaltkasten", Vector3.new(2, 4, 2), CFrame.new(angelX + seite * 18, by + 2, bz + hb - 1.4), rgb(60, 110, 180), M.Metal)
 		knopf(kasten, if seite < 0 then "bruecke:west" else "bruecke:ost", "Klappbrücke", "Hochklappen")
 	end

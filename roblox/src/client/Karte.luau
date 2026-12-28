@@ -36,6 +36,7 @@ local ORTE: { [string]: { bild: string, name: string, hoch: boolean? } } = {
 	["job:taxi"] = { bild = "🚕", name = "Taxi", hoch = true },
 	["job:rennen"] = { bild = "🏁", name = "Rennen", hoch = true },
 	["job:rallye"] = { bild = "🏎️", name = "Rallye", hoch = true },
+	["zipline:1"] = { bild = "🚠", name = "Zipline", hoch = true },
 	["bruecke:west"] = { bild = "🌉", name = "Klappbrücke", hoch = true },
 	["job:eis"] = { bild = "☕", name = "Kakao", hoch = true },
 	["job:post"] = { bild = "📦", name = "Post" },

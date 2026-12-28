@@ -195,6 +195,7 @@ local HILFE = {
 	{ "Umfallen", "R, B oder der Knopf. Einfach so, weil es lustig ist." },
 	{ "Fahrzeuge", "Den Roller hast du schon. Ruf ihn über das Fahrzeug-Menü. Mehr gibt es im Autohaus." },
 	{ "Fliegender Schlitten", "Ganz oben im Fahrzeug-Menü, kostet echte Robux. W/A/S/D fliegt, Leertaste steigt, Shift sinkt, X steigt aus." },
+	{ "Zipline", "Fahr auf den Winterberg. Neben der Gipfelhütte saust du mit E am Seil bis auf ein Hochhaus in der Stadt, von dort geht es weiter zur Pizzeria." },
 	{ "Autos schnappen", "Stell dich vor ein fahrendes Auto, dann hält es an. Mit E ziehst du den Fahrer raus. In Garagen stehen Autos zum Klauen. Liegt dein Auto auf dem Dach, dreht es sich nach 5 Sekunden um." },
 	{ "Häuser", "Sechs Häuser stehen zum Verkauf. Sie bringen jede Minute Miete und werden dein Startpunkt." },
 	{ "Karte", "Unten links siehst du deine Umgebung. M öffnet die ganze Stadt: Mausrad zoomt, Ziehen verschiebt. Gelb ist dein Job-Ziel, grün sind Mitspieler." },

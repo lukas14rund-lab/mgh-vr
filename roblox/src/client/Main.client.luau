@@ -12,6 +12,7 @@ local Klappbruecke = require(script.Parent.Klappbruecke)
 local Oberflaeche = require(script.Parent.Oberflaeche)
 local Steuerung = require(script.Parent.Steuerung)
 local Umgebung = require(script.Parent.Umgebung)
+local Zipline = require(script.Parent.Zipline)
 
 Nachricht.OnClientEvent:Connect(function(art: string, daten: any)
 	if art == "Profil" then
@@ -25,6 +26,10 @@ Nachricht.OnClientEvent:Connect(function(art: string, daten: any)
 		Oberflaeche.hinweis(daten.text, daten.art)
 	elseif art == "Laden" then
 		Oberflaeche.oeffne(daten)
+	elseif art == "Zipline" then
+		if daten then
+			Zipline.fahre(daten :: BasePart)
+		end
 	elseif art == "Stoss" then
 		Steuerung.stoss(daten)
 	end
@@ -33,11 +38,13 @@ end)
 Fahren.hinweis = function(text)
 	Oberflaeche.hinweis(text, "info")
 end
+Zipline.hinweis = Fahren.hinweis
 Animator.starte()
 Fahren.starte()
 Steuerung.starte()
 Umgebung.starte()
 Klappbruecke.starte()
+Zipline.starte()
 Oberflaeche.starte()
 Aktion:FireServer("bereit")
 Oberflaeche.hinweis("Willkommen in Wackelhausen! Bei ❓ steht, wie alles geht.", "info")

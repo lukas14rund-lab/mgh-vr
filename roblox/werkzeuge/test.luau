@@ -488,7 +488,7 @@ do
 	end
 	pruefe("Straßen und Häuser stehen auf Land", luft == 0, luft)
 	pruefe("14 Jobs in der Welt", jobs == 14, jobs)
-	pruefe("Alle Orte auf der Karte", orte == jobs + 2 + 6 + 1 + 1, orte)
+	pruefe("Alle Orte auf der Karte", orte == jobs + 2 + 6 + 1 + 2, orte)
 	pruefe("25 Enten", enten == 25, enten)
 end
 
@@ -821,18 +821,95 @@ do
 	pruefe("Brücke ist offen", zu == 0, zu)
 end
 
+---------------------------------------------------------------- Fliegen zwischen den Inseln und Ziplines
+do
+	-- Von der Stadt aus in Flughöhe alles fluten: Die Winterinsel muss erreichbar sein, das offene Meer nicht
+	for _, y in { 5, 190 } do
+		local dicht = {}
+		for _, d in workspace.Stadt.Insel:GetChildren() do
+			local cf = d.CFrame
+			if d.Name == "Grenze" and math.abs(cf.Position.Y - y) < d.Size.Y / 2 then
+				for a = -d.Size.X / 2, d.Size.X / 2, 2 do
+					for b = -d.Size.Z / 2, d.Size.Z / 2, 2 do
+						local q = (cf * roblox.CFrame.new(a, 0, b)).Position
+						dicht[math.floor(q.X / 8) * 10000 + math.floor(q.Z / 8)] = true
+					end
+				end
+			end
+		end
+		local offen, besucht, raus, drueben = { { 0, 0 } }, { [0] = true }, false, false
+		while #offen > 0 and not raus do
+			local k = table.remove(offen)
+			if math.abs(k[1]) > 400 or math.abs(k[2]) > 250 then raus = true end
+			if k[1] == 280 and k[2] == 0 then drueben = true end
+			for _, n in { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } } do
+				local a, b = k[1] + n[1], k[2] + n[2]
+				local nr = a * 10000 + b
+				if not besucht[nr] and not dicht[nr] then
+					besucht[nr] = true
+					table.insert(offen, { a, b })
+				end
+			end
+		end
+		pruefe(`Schlitten kommt auf Höhe {y} zur Winterinsel, aber nicht aufs offene Meer`, drueben and not raus, `{drueben} {raus}`)
+	end
+
+	local wurzel = ich.Character.PrimaryPart
+	for nr, ziel in { V.new(126, 59.7, -127), V.new(46, 17.7, -61) } do
+		local start
+		for _, d in workspace.Stadt.Zipline:GetDescendants() do
+			if d.ClassName == "ProximityPrompt" and d:GetAttribute("Aktion") == "zipline:" .. nr then start = d.Parent end
+		end
+		-- Das Seil muss über allem hängen: Boden, Häuser, Bäume
+		local von, nach, stoesst = start:GetAttribute("Von"), start:GetAttribute("Nach"), ""
+		local r = (nach - von).Unit
+		for _, d in workspace.Stadt:GetDescendants() do
+			if d:IsA("BasePart") and d.CanCollide and d.Name ~= "Grenze" and d.Parent.Name ~= "Zipline" then
+				local p = d.CFrame.Position
+				local t = (p - von):Dot(r)
+				local radius = d.Size.Magnitude / 2
+				if (p - (von + r * math.clamp(t, 0, (nach - von).Magnitude))).Magnitude < radius + 6 then
+					local cf = d.CFrame:Inverse()
+					for w = math.max(8, t - radius - 6), math.min((nach - von).Magnitude - 8, t + radius + 6), 1 do
+						for _, h in { 0.8, 3, 5.5 } do
+							local q = cf * (von + r * w + V.new(0, h, 0))
+							if math.abs(q.X) < d.Size.X / 2 + 1 and math.abs(q.Y) < d.Size.Y / 2 + 0.3 and math.abs(q.Z) < d.Size.Z / 2 + 1 then stoesst = `{d.Parent.Name}/{d.Name} bei {w}` end
+						end
+					end
+				end
+			end
+		end
+		pruefe(`Zipline {nr} hat freie Bahn`, stoesst == "", stoesst)
+		geh(von + V.new(0, 2.6, 0))
+		drueck("zipline:" .. nr)
+		task.wait(0.05)
+		pruefe(`Zipline {nr}: Figur hängt am Seil`, ich.Character.Humanoid.PlatformStand == true and tasten.ZiplineLos ~= nil)
+		local bildzahl = 0
+		while tasten.ZiplineLos and bildzahl < 4000 do
+			dienste.RunService.Stepped:Fire(os.clock(), 1 / 20)
+			bildzahl += 1
+		end
+		print("      Fahrzeit", bildzahl / 20, "Sekunden")
+		pruefe(`Zipline {nr} kommt auf dem Haus an`, (wurzel.CFrame.Position - ziel).Magnitude < 0.5 and ich.Character.Humanoid.PlatformStand == false, wurzel.CFrame.Position)
+	end
+	drueck("zipline:2")
+	task.wait(0.05)
+	bilder(20)
+	tasten.ZiplineLos("ZiplineLos", roblox.Enum.UserInputState.Begin)
+	pruefe("Springen lässt los", tasten.ZiplineLos == nil and ich.Character.Humanoid.PlatformStand == false)
+end
+
 ---------------------------------------------------------------- Klappbrücke
 do
 	local o = workspace.Stadt.Klappbruecke
 	local cfg = lade(place:GetService("ReplicatedStorage").Gemeinsam.Config).Bruecke
 	local alt = table.clone(cfg)
-	local fluegel, sperren, schiff, sperre = {}, {}, nil, nil
+	local fluegel, schranken, schiff = {}, 0, nil
 	for _, d in o:GetChildren() do
 		if d.Name == "Fluegel" and d.Size.Y == 2 then table.insert(fluegel, d) end
-		if d.Name == "Sperre" then table.insert(sperren, d) end
+		if d.Name == "Sperre" or string.find(d.Name, "Schranke") then schranken += 1 end
 		if d.Name == "Schiff" and d.Size.Z == 34 then schiff = d end
 	end
-	local function dicht() return sperren[1].CanCollide and sperren[2].CanCollide end
 	-- An den Seiten kommt niemand vorbei, auch nicht im Wasser
 	local waende, luecken = {}, 0
 	for _, d in workspace.Stadt.Insel:GetChildren() do
@@ -846,7 +923,7 @@ do
 		return false
 	end
 	for x = 1431, 1539 do
-		for _, y in { -10, 5, 150 } do
+		for _, y in { -30, -10, -3 } do
 			if not wand(x, y, 124) or not wand(x, y, 176) then luecken += 1 end
 		end
 	end
@@ -855,12 +932,12 @@ do
 	end
 	for _, x in { 1430, 1540 } do
 		for z = 90, 124 do
-			if not wand(x, 5, z) or not wand(x, 5, 300 - z) then luecken += 1 end
+			if not wand(x, -5, z) or not wand(x, -5, 300 - z) then luecken += 1 end
 		end
 	end
 	pruefe("Neben und unter der Klappbrücke ist zu", luecken == 0, luecken)
-	pruefe("Oben auf der Brücke ist frei", not wand(1484, 12, 150) and not wand(1430, 5, 150) and not wand(1540, 5, 150))
-	pruefe("Brücke ist am Anfang unten", o:GetAttribute("Zustand") == "zu" and not dicht())
+	pruefe("Schranken und Sperren sind weg", schranken == 0, schranken)
+	pruefe("Brücke ist am Anfang unten", o:GetAttribute("Zustand") == "zu")
 	bilder(1)
 	local flach = (fluegel[1].CFrame.LookVector - V.new(0, 0, -1)).Magnitude + math.abs(fluegel[1].CFrame.RightVector.Y)
 	pruefe("Flügel liegen flach", #fluegel == 2 and flach < 0.01, flach)
@@ -870,23 +947,22 @@ do
 	o:SetAttribute("Seit", os.clock() - 10)
 	drueck("bruecke:west")
 	task.wait(1.2)
-	pruefe("Brücke wartet, solange jemand draufsteht", o:GetAttribute("Zustand") == "warnung" and not dicht(), o:GetAttribute("Zustand"))
+	pruefe("Brücke wartet, solange jemand draufsteht", o:GetAttribute("Zustand") == "warnung", o:GetAttribute("Zustand"))
 	geh(V.new(1400, 9, 150))
-	local hoechster, warDicht, schiffWeg, vorher, gesehen = 0, false, 0, nil, {}
+	local hoechster, schiffWeg, vorher, gesehen = 0, 0, nil, {}
 	for _ = 1, 60 do
 		task.wait(0.05)
 		bilder(1)
 		gesehen[o:GetAttribute("Zustand")] = true
 		for _, f in fluegel do hoechster = math.max(hoechster, math.abs(f.CFrame.RightVector.Y)) end
-		if hoechster > 0.5 then warDicht = warDicht or dicht() end
 		local z = schiff.CFrame.Position.Z
 		if vorher then schiffWeg += math.abs(z - vorher) end
 		vorher = z
 	end
-	pruefe("Brücke geht hoch und ist dabei gesperrt", hoechster > 0.9 and warDicht, hoechster)
+	pruefe("Brücke geht hoch", hoechster > 0.9, hoechster)
 	pruefe("Schiff fährt durch", schiffWeg > 600, schiffWeg)
 	bilder(1)
-	pruefe("Brücke geht wieder zu", gesehen.auf and gesehen.offen and gesehen.ab and o:GetAttribute("Zustand") == "zu" and not dicht() and math.abs(fluegel[1].CFrame.RightVector.Y) < 0.01, o:GetAttribute("Zustand"))
+	pruefe("Brücke geht wieder zu", gesehen.auf and gesehen.offen and gesehen.ab and o:GetAttribute("Zustand") == "zu" and math.abs(fluegel[1].CFrame.RightVector.Y) < 0.01, o:GetAttribute("Zustand"))
 	for k, w in alt do cfg[k] = w end
 end
 

@@ -21,12 +21,6 @@ end
 local function setze(zustand: string)
 	ordner:SetAttribute("Seit", zeit())
 	ordner:SetAttribute("Zustand", zustand)
-	-- Solange die Flügel nicht unten sind, ist die Durchfahrt dicht
-	for _, p in ordner:GetChildren() do
-		if p.Name == "Sperre" and p:IsA("BasePart") then
-			p.CanCollide = zustand == "auf" or zustand == "offen" or zustand == "ab"
-		end
-	end
 end
 ordner:SetAttribute("Runde", 0)
 setze("zu")
@@ -35,7 +29,7 @@ local function aufBruecke(ort: Vector3): boolean
 	return math.abs(ort.X - mitte.X) < 45 and math.abs(ort.Z - mitte.Z) < 14 and ort.Y > mitte.Y - 3 and ort.Y < mitte.Y + 25
 end
 
--- Ist zwischen den Schranken noch jemand?
+-- Ist noch jemand auf den Flügeln?
 local function raeume(dauer: number): boolean
 	local frei = true
 	local mahnen = zeit() - letzteWarnung > 4
